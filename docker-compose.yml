@@ -1,0 +1,61 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: atmosense_postgres
+    environment:
+      POSTGRES_DB: atmosense
+      POSTGRES_USER: atmosense
+      POSTGRES_PASSWORD: password
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U atmosense -d atmosense"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build:
+      context: ./apps/backend
+      dockerfile: Dockerfile
+    container_name: atmosense_api
+    environment:
+      - DATABASE_URL=postgresql+asyncpg://atmosense:password@postgres:5432/atmosense
+      - WORKERS_COUNT=2
+      - ATMOSENSE_LOG_LEVEL=INFO
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  dashboard:
+    build:
+      context: ./apps/frontend
+      dockerfile: Dockerfile
+    container_name: atmosense_dashboard
+    ports:
+      - "80:80"
+    depends_on:
+      - api
+
+  benchmark:
+    build:
+      context: ./apps/backend
+      dockerfile: Dockerfile
+    container_name: atmosense_benchmark
+    command: python -m benchmark.runner --config benchmark/configs/full.yaml
+    environment:
+      - DATABASE_URL=postgresql+asyncpg://atmosense:password@postgres:5432/atmosense
+    depends_on:
+      postgres:
+        condition: service_healthy
+    profiles:
+      - benchmark
+
+volumes:
+  postgres_data:

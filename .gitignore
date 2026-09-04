@@ -1,0 +1,70 @@
+# ── Environments & Micro-Secrets ──
+.env
+*.env
+.env.local
+.env.development
+.env.production
+!.env.example
+
+# ── Hardware, Certificates & Provisioning Keys ──
+*.key
+*.pem
+*.pub
+*.crt
+*.hash
+*api_key*
+*token*
+device_secrets/
+
+# ── Python Compilation, Linting & Testing Caching ──
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+xmlcov/
+venv/
+.venv/
+ENV/
+env/
+*.egg-info/
+.eggs/
+.tox/
+build/
+
+# ── Frontend Build Tooling Caches ──
+node_modules/
+dist/
+.vite/
+.eslintcache
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.next/
+.nuxt/
+
+# ── PlatformIO & ESP32 Embedded Build Artifacts ──
+.pio/
+.pioenvs/
+.piolibdeps/
+compile_commands.json
+
+# ── Persisted ML Binaries (Strict Coding Division Rule) ──
+backend/models/*.pkl
+backend/models/*.lgbm
+models/*.pkl
+models/*.lgbm
+
+# ── Volatile Benchmark Datasets & Infrastructure Cruft ──
+*.parquet
+*.db
+*.sqlite3
+*.log
+alembic.log
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

@@ -1,0 +1,10 @@
+benchmark:
+  name: "full_sih_validation"
+  stations_count: 1000
+  duration_seconds: 3600
+  fault_classes:
+    - SPIKE
+    - FREEZE
+    - DRIFT
+    - NOISE
+    - MISSINGNESS

@@ -1,0 +1,3208 @@
+
+AtmoSense AI
+SIH26073 – AI/ML-Based Intelligent Anomaly Detection for Automatic Weather Stations
+REVISED FINAL FULL PROJECT PLAN — v2 (Architecture Review Pass)
+Architecture • Feature Explanations • Algorithms • Working Formulas • Implementation • Benchmarks • Demo • Roadmap
+
+
+====================================================================
+0. PROJECT ATMOSENSE AI
+====================================================================
+
+AtmoSense AI is an observation-trust and self-healing intelligence layer for
+Automatic Weather Stations (AWS).
+
+The central engineering question is:
+
+"CAN I TRUST THIS OBSERVATION?"
+
+AtmoSense must never replace meteorological reality simply because an ML model
+expects a different value. Instead, it combines:
+
+1. Cheap edge quality control.
+2. Meteorological/thermodynamic consistency.
+3. Temporal behaviour.
+4. Terrain-aware spatial corroboration.
+5. Weather-vs-sensor-fault hypothesis competition.
+6. ML-assisted failure diagnosis.
+7. Confidence-aware self-healing.
+8. Continuous sensor-health monitoring.
+9. Energy-aware communication.
+10. Full explainability and auditability.
+
+CORE PRINCIPLE
+
+"Never replace meteorological reality with an ML prediction.
+Use physics to constrain ML, use the AWS network to corroborate observations,
+and preserve every original observation for auditability."
+
+TARGET SIH SCORE STRATEGY
+
+Innovation              9.5+
+Detection Accuracy      9.5+
+Real-Time               9.3+
+Explainability          9.5+
+Scalability              7.8–8.3
+Deployability            8.0
+UI                       9.5+
+Energy Efficiency        9.3+
+
+These are TARGET engineering scores, not achieved results.
+The final presentation must use measured benchmark results for actual claims.
+
+BUILD PRIORITY
+
+Highest:
+- Detection accuracy
+- Genuine extreme-weather preservation
+- Real-time performance
+- Explainability
+
+Second:
+- Energy efficiency
+- Self-healing
+- Sensor prognostics
+- Evidence-centric UI
+
+Third:
+- Scalable architecture
+- Deployability
+- Production readiness
+
+Phase 2:
+- Enterprise cybersecurity
+- Kubernetes
+- Kafka/Redpanda
+- Full MLOps
+- HA/DR
+- Device fleet management
+
+
+====================================================================
+1. PROBLEM INPUTS, OUTPUTS AND SCOPE
+====================================================================
+
+REQUIRED METEOROLOGICAL INPUTS
+
+1. Temperature T (°C)
+2. Atmospheric Pressure P (hPa)
+3. Relative Humidity RH (%)
+
+ONLY these three are treated as meteorological sensor inputs.
+
+STATION/OPERATIONAL METADATA
+
+The system may use:
+- station_id
+- latitude
+- longitude
+- elevation_m
+- timestamp
+- device_id
+- firmware_version
+- sampling_interval
+- communication_status
+- battery/energy telemetry, if available
+
+Metadata supports spatial, terrain, temporal and operational logic. It is not
+treated as an additional meteorological sensor.
+
+FAULTS TO DETECT
+
+- isolated spikes
+- physically impossible observations
+- rapid inconsistent transitions
+- sensor freeze/stuck behaviour
+- gradual calibration drift
+- electrical/noise faults
+- telemetry/missing-data failures
+- thermodynamic inconsistency
+- spatial inconsistency
+- combined faults
+- early degradation
+
+OUTPUT FOR EACH OBSERVATION/WINDOW
+
+- anomaly flag
+- anomaly score
+- severity
+- confidence
+- weather score
+- fault score
+- likely root cause
+- evidence chain
+- trusted value
+- reconstruction method, if any
+- uncertainty
+- sensor health state
+- maintenance recommendation
+- model/version provenance
+
+OBSERVATION STATES
+
+VALID
+SUSPECT
+FAULT
+RECONSTRUCTED
+UNRESOLVED
+DO_NOT_HEAL
+
+DO_NOT_HEAL is a first-class state. If evidence is insufficient, the system
+must prefer uncertainty over an unsafe fabricated observation.
+
+CHANNEL-AWARE STATUS MODEL
+
+Measurement status and data availability are tracked separately.
+
+Availability:
+- COMPLETE
+- PARTIAL
+- MISSING
+- OFFLINE
+
+Measurement/source status:
+- RAW
+- VALID
+- SUSPECT
+- FAULT
+- RECONSTRUCTED
+- IMPUTED
+
+A missing telemetry value is IMPUTED, because it was never physically observed.
+A faulty observed value may be RECONSTRUCTED/CORRECTED, because an observation
+existed but was judged untrustworthy. These states must never be conflated.
+
+Each channel should retain: raw_value, trusted_value, status, source_method,
+uncertainty and evidence_quality. Observation-level status is derived from the
+channel states rather than hiding channel-specific faults.
+
+
+====================================================================
+2. COMPLETE PROJECT FLOW
+====================================================================
+
+AWS SENSORS
+    |
+    v
+T / P / RH
+    |
+    v
+ESP32 EDGE GATE
+    |
+    +--> hard range checks
+    +--> missingness
+    +--> fixed-point representation
+    +--> rolling median
+    +--> MAD / robust z-score
+    +--> rolling variance
+    +--> freeze/stuck detection
+    +--> rate-of-change
+    |
+    v
+RESOURCE / TRANSMISSION DECISION
+    |
+    +--> NORMAL --------> low-bandwidth heartbeat
+    |
+    +--> SUSPICIOUS ----> deeper verification
+    |
+    +--> CRITICAL ------> full verification
+    |
+    v
+CENTRAL INTELLIGENT QC   (physics / temporal / spatial / behaviour run
+    |                     concurrently, not sequentially - Section 25)
+    +--> thermodynamic physics
+    +--> conserved-moisture counterfactual
+    +--> temporal residuals
+    +--> CUSUM (primary drift/change-point signal - Section 10)
+    +--> terrain-aware spatial corroboration
+    +--> sensor behaviour
+    |
+    v
+WEATHER vs SENSOR-FAULT HYPOTHESIS ENGINE
+    |
+    +------------------+------------------+
+    |                  |                  |
+    v                  v                  v
+ WEATHER              FAULT            UNCERTAIN
+    |                  |                  |
+ PRESERVE           DIAGNOSE         DO_NOT_HEAL
+                       |
+                       v
+                FAILURE FINGERPRINT
+                       |
+                       v
+                 CONFIDENCE GATE
+                       |
+                +------+------+
+                |             |
+             HIGH          LOW
+                |             |
+                v             v
+            SELF-HEAL     DO_NOT_HEAL
+                |
+                v
+         PHYSICS VALIDATION / CONSTRAINT GATE
+                |
+                v
+          TRUSTED STREAM
+                |
+        +-------+-------+
+        |               |
+        v               v
+   DASHBOARD/API   HEALTH/MAINTENANCE
+
+RAW OBSERVATIONS ALWAYS REMAIN IMMUTABLE, wherever the authoritative
+full-resolution copy is held — see the RETENTION POLICY in Section 3 for which
+observations are held at the edge versus synced centrally.
+
+
+====================================================================
+3. LAYER 0 – INGESTION AND DATA INTEGRITY
+====================================================================
+
+WHAT IT DOES
+
+Creates a strict observation schema and ensures every raw observation is
+captured, immutably, before any cleaning, correction or ML decision — see
+RETENTION POLICY below for exactly where each observation's authoritative
+raw copy is held.
+
+WHY IT IS NEEDED
+
+If the system overwrites raw data with a "corrected" value, later investigators
+cannot determine what the physical AWS actually measured. Separating RAW from
+TRUSTED data makes the system auditable and scientifically defensible.
+
+RETENTION POLICY (DECISION — OPTION A)
+
+Full-resolution raw capture happens at the edge, not by shipping every
+NORMAL-state reading to the central database:
+
+- The ESP32 edge tier is the AUTHORITATIVE full-resolution raw store,
+  in a bounded per-station local buffer. NORMAL observations are the vast
+  majority of traffic and never leave the edge at full rate.
+- Only three classes of rows reach the central `raw_observation` table:
+  1. Heartbeat samples (reduced cadence, minimal bytes) for the NORMAL path.
+  2. Escalated full packets (SUSPICIOUS/CRITICAL, with context window).
+  3. Periodic, off-peak, batched VALID-only sync of full-resolution history
+     — required so Tier-2/Tier-3 healing models (Sections 20–21) and central state
+     replay have the complete VALID record to fit against (per the
+     VALID-only training-lineage rule, Section 12). Oldest edge-local data is
+     pruned only after this export succeeds.
+- The central `raw_observation` table remains immutable and append-only
+  regardless of which of the three classes above populated a given row —
+  the DESIGN RULE below is unaffected by where the full-resolution copy
+  lives.
+
+WHY THIS IS THE CHOSEN OPTION (not a compromise on "never fabricate trust"
+or auditability): every observation is still captured immutably and in
+full resolution somewhere at all times — the edge for NORMAL, both edge
+and center for SUSPICIOUS/CRITICAL/synced-VALID. What changes is WHERE the
+full-resolution copy of routine data lives, not WHETHER it is kept. This
+also directly serves the energy-efficiency target (Section 26): shipping a
+heartbeat instead of a full packet for every NORMAL reading is the single
+largest source of the measured transmission-bytes reduction.
+
+MINIMUM SCHEMA
+
+station_id
+timestamp
+temperature_c
+pressure_hpa
+relative_humidity_pct
+
+RECOMMENDED METADATA
+
+latitude
+longitude
+elevation_m
+device_id
+firmware_version
+sampling_interval
+communication_status
+battery/energy telemetry
+
+VALIDATION
+
+- timestamp exists
+- station ID valid
+- values are numeric
+- units are correct
+- malformed packets rejected
+- duplicates handled
+- missing values standardized
+
+DESIGN RULE
+
+RAW DATA MUST NEVER BE OVERWRITTEN.
+
+INTERACTION
+
+The raw observation feeds the edge gate and later becomes the permanent
+reference for every anomaly and healing decision.
+
+COMPUTATIONAL COST
+
+Very low. Schema validation is intentionally placed before expensive
+processing.
+
+
+====================================================================
+4. LAYER 1 – ESP32 EDGE GATE
+====================================================================
+
+WHAT IT DOES
+
+The ESP32 performs inexpensive deterministic checks locally before sending
+everything to the cloud.
+
+WHY IT IS NEEDED
+
+A weather network may generate a large number of observations. Running
+full spatial analysis and ML for every normal sample wastes communication,
+CPU and energy. The edge gate removes obvious normal cases cheaply and
+escalates only observations that deserve deeper investigation.
+
+EDGE DESIGN
+
+- fixed-point arithmetic where practical
+- small ring buffer
+- low RAM
+- low CPU
+- no heavy neural model in Phase 1
+- event-triggered escalation
+
+FIXED-POINT REPRESENTATION
+
+Temperature:
+T_x10 = T * 10
+
+Pressure:
+P_x10 = P * 10
+
+Relative Humidity:
+RH_x2 = RH * 2
+
+This gives:
+- 0.1°C temperature resolution
+- 0.1 hPa pressure resolution
+- 0.5% RH resolution
+
+FEATURE A – HARD RANGE CHECK
+
+WHAT:
+Checks whether a reading is outside configured physical/operational bounds.
+
+WHY:
+Impossible values should not consume cloud resources.
+
+DETECTS:
+- gross sensor failure
+- malformed packets
+- impossible RH
+- obviously invalid temperature/pressure
+
+LIMITATION:
+A value can be physically possible and still be faulty, so range checks
+cannot be the final detector.
+
+FEATURE B – MISSINGNESS
+
+WHAT:
+Detects missing T/P/RH values, packet loss and incomplete observations.
+
+WHY:
+Missingness can indicate telemetry failure rather than a meteorological event.
+
+FEATURE C – RATE-OF-CHANGE
+
+Formula:
+
+delta_x = x_t - x_(t-1)
+
+rate = delta_x / delta_t
+
+WHAT:
+Measures how quickly a variable changes.
+
+WHY:
+Sudden jumps can indicate faults.
+
+IMPORTANT:
+Rapid change is NOT automatically a fault. Genuine weather can change rapidly.
+
+FEATURE D – ROLLING MEDIAN
+
+median_W(x)
+
+Residual:
+
+r_t = x_t - median_W(x)
+
+WHAT:
+Compares the latest reading with a robust local centre.
+
+WHY:
+The median is less affected by a few extreme observations than the mean.
+
+DETECTS:
+- isolated spikes
+- short-lived deviations
+
+FEATURE E – MAD / ROBUST Z-SCORE
+
+MAD = median(|x_i - median_W(x)|)
+
+robust_z =
+(x_t - median_W(x)) / (1.4826*MAD + epsilon)
+
+WHAT:
+Measures deviation relative to local robust variability.
+
+WHY:
+Useful when ordinary mean/std statistics are themselves contaminated by
+outliers.
+
+FEATURE F – ROLLING VARIANCE
+
+variance_W(x)
+
+WHAT:
+Measures local variability.
+
+DETECTS:
+A nearly constant sensor while the surrounding meteorological state changes.
+
+FEATURE G – FREEZE/STUCK DETECTION
+
+Evidence:
+- near-zero variance
+- repeated identical values
+- long persistence
+- other channels continue changing
+
+WHY:
+A stuck sensor may continue transmitting values that look numerically valid.
+
+EDGE STATES
+
+NORMAL
+SUSPICIOUS
+CRITICAL
+MISSING
+
+MISSING is a device-internal outcome for a cycle with no usable sample: it is
+not an escalation level and never populates raw_observation.edge_state, which
+records escalation only (NORMAL/SUSPICIOUS/CRITICAL). Absence is carried by the
+per-channel T/P/RH availability axis (COMPLETE/PARTIAL/MISSING/OFFLINE) of the Section 1
+channel-aware status model on any row that is sent.
+
+IMPORTANT:
+An edge trigger is NOT the final anomaly decision. It requests deeper
+verification.
+
+QAT RULE
+
+Do NOT use Quantization-Aware Training for rolling median, MAD, variance or
+other deterministic DSP/statistics. Use fixed-point/integer arithmetic.
+
+If a learned neural model is later deployed on the ESP32, int8 quantization
+and QAT can be considered for that neural network.
+
+
+====================================================================
+5. LAYER 2 – METEOROLOGICAL PHYSICS ENGINE
+====================================================================
+
+WHAT IT DOES
+
+Transforms the three allowed observations into physically meaningful
+derived quantities and tests whether T/P/RH are mutually plausible.
+
+WHY IT IS NEEDED
+
+A purely statistical ML system can learn correlations but may produce
+meteorologically unreasonable decisions. Physics provides an independent
+evidence source.
+
+IMPORTANT SCIENTIFIC LIMIT
+
+T/P/RH alone cannot enforce complete atmospheric energy conservation.
+Radiation, turbulent fluxes and advection would be needed for a full
+atmospheric energy-budget constraint. Therefore Phase 1 should use
+thermodynamic consistency, not claim a full energy-balance PINN.
+
+FEATURE A – SATURATION VAPOR PRESSURE
+
+Tetens/Magnus-style equation:
+
+es(T) = 6.112 * exp(17.27*T / (T + 237.3))
+
+T in °C
+es in hPa
+
+WHAT:
+Computes the maximum water-vapour pressure possible at temperature T.
+
+FEATURE B – ACTUAL VAPOR PRESSURE
+
+e = (RH/100) * es(T)
+
+WHAT:
+Converts relative humidity into actual vapour pressure.
+
+FEATURE C – MIXING RATIO
+
+q = 0.622 * e / (P - e)
+
+WHAT:
+Estimates the moisture content relative to dry air.
+
+FEATURE D – RECOVER RH FROM q
+
+e = qP / (0.622 + q)
+
+RH = 100 * e / es(T)
+
+WHAT:
+Allows the system to construct a physically consistent counterfactual.
+
+FEATURE E – DEW POINT
+
+A Magnus/Tetens-style inversion can derive dew point from T and RH.
+
+Dew point is a DERIVED FEATURE, not a fourth sensor input.
+
+FEATURE F – OPTIONAL AIR DENSITY
+
+rho ≈ p / (R_specific * T_kelvin)
+
+Use SI units and absolute temperature.
+
+COMPUTATIONAL COST
+
+Low. These equations are lightweight and can run quickly on a server and,
+where useful, on an edge-class device.
+
+
+====================================================================
+6. CONSERVED-MOISTURE COUNTERFACTUAL
+====================================================================
+
+WHAT IT DOES
+
+Instead of assuming "temperature rises => RH must fall", the system asks:
+
+"If the previous moisture state were approximately conserved over this
+short interval, what RH would the new T/P imply?"
+
+WHY IT IS NEEDED
+
+Relative humidity can rise or fall as temperature changes because atmospheric
+moisture can also change. A hard T-to-RH rule would create false alarms.
+
+ALGORITHM
+
+1. Take previous valid T_prev, P_prev, RH_prev.
+2. Calculate es_prev.
+3. Calculate e_prev.
+4. Calculate q_prev.
+5. At T_new and P_new:
+
+e_expected = q_prev * P_new / (0.622 + q_prev)
+
+6. Calculate:
+
+RH_expected = 100 * e_expected / es(T_new)
+
+7. Calculate:
+
+residual_RH = RH_observed - RH_expected
+
+INTERPRETATION
+
+Small residual:
+transition may be plausible.
+
+Large residual:
+thermodynamic inconsistency evidence.
+
+But:
+large residual is NOT proof of sensor failure by itself.
+
+WHEN TO USE
+
+Use only when the time scale and atmospheric state make short-term moisture
+conservation a reasonable approximation.
+
+INTERACTION
+
+This feature feeds:
+- physics evidence
+- weather-vs-fault hypothesis engine
+- ML features
+- explainability
+- healing validation
+
+COST
+
+Low to moderate because it requires several exponential/logarithmic
+calculations but remains inexpensive compared with ML or spatial inference.
+
+
+====================================================================
+7. HARD PHYSICAL CONSTRAINTS
+====================================================================
+
+Examples:
+
+0 <= RH <= 100
+e >= 0
+e <= es(T) approximately
+P > e
+q >= 0
+
+Also use station/environment-specific operational limits for T and P.
+
+PURPOSE
+
+These constraints serve four roles:
+
+1. anomaly evidence
+2. ML feature generation
+3. reconstruction validation
+4. rejection of unsafe healed values
+
+CRITICAL RULE
+
+A reconstructed value is not accepted simply because an ML model predicts it.
+It must pass the physics validation / constraint gate.
+
+
+====================================================================
+8. LAYER 3 – TEMPORAL INTELLIGENCE
+====================================================================
+
+Temporal intelligence asks whether a value is unusual relative to the
+station's own recent behaviour.
+
+FEATURE – ROBUST LOCAL DEVIATION
+
+Use rolling median and MAD:
+
+r_t = x_t - median_W(x)
+
+z_t = r_t / (1.4826*MAD + epsilon)
+
+DETECTS:
+- spikes
+- local outliers
+- abrupt departures
+
+RELATIONSHIP TO THE EDGE-LAYER Z-SCORE
+
+The ESP32 edge gate (Section 4, Feature E) computes the same robust z-score
+formula over a short, resource-constrained ring buffer purely to decide
+local NORMAL/SUSPICIOUS/CRITICAL triage. Central QC does not blindly
+recompute an identical short-window statistic - it either:
+
+1. Reuses the edge-computed z-score directly as one input feature, or
+2. Computes the same statistic over the station's longer central-side
+   window (e.g., a multi-hour or multi-day window unavailable to the
+   memory-constrained edge device) for a more globally-informed view.
+
+This keeps the edge and central robust-deviation checks complementary
+rather than duplicating the same computation for no additional evidence.
+
+FEATURE – PERSISTENCE
+
+WHAT:
+Measures how long abnormal behaviour remains.
+
+WHY:
+Separates a single transient spike from a sustained failure.
+
+EXAMPLE:
+
+One abnormal sample + immediate recovery:
+likely spike/noise.
+
+Thousands of near-identical values:
+possible freeze/stuck sensor.
+
+FEATURE – CROSS-CHANNEL BEHAVIOUR
+
+WHAT:
+Compares T, P and RH movement patterns without adding new meteorological
+inputs.
+
+WHY:
+A single channel behaving abnormally while the others remain coherent can
+support a sensor-fault hypothesis.
+
+IMPORTANT:
+Cross-channel relationships are evidence, not universal hard rules.
+
+
+====================================================================
+9. CUSUM – PERSISTENT DRIFT DETECTION
+====================================================================
+
+WHAT IT DOES
+
+CUSUM accumulates small residuals over time so a gradual bias becomes visible
+even when individual observations are not extreme.
+
+WHY IT IS NEEDED
+
+Calibration drift and fouling may never produce a dramatic spike. They instead
+create a small but persistent error.
+
+POSITIVE CUSUM
+
+S_plus(t) =
+max(0, S_plus(t-1) + r_t - k)
+
+NEGATIVE CUSUM
+
+S_minus(t) =
+max(0, S_minus(t-1) - r_t - k)
+
+where:
+r_t = residual
+k = reference/slack
+h = decision threshold
+
+Trigger:
+
+S_plus > h
+OR
+S_minus > h
+
+DETECTS
+
+- calibration drift
+- fouling
+- slowly increasing bias
+- early degradation
+
+INTERACTION
+
+CUSUM feeds:
+- fault fingerprinting
+- sensor health
+- maintenance risk
+- ML classifier
+- explainability
+
+Per Section 10, CUSUM also serves as the Phase-1 primary change-point
+detector rather than running a separate detector for the same purpose.
+
+COST
+
+Very low. CUSUM is ideal for real-time streaming.
+
+
+====================================================================
+10. CHANGE-POINT DETECTION
+====================================================================
+
+WHAT IT DOES
+
+Detects when the statistical behaviour of a sensor changes.
+
+NORMAL
+ |
+ | stable residual distribution
+ |
+ +-------------- CHANGE POINT
+                |
+                | persistent bias
+                | variance change
+                | relationship change
+
+WHY
+
+A sensor can move from a healthy operating regime to a degraded regime without
+an immediate catastrophic value.
+
+PHASE-1 RESOLUTION (AVOIDING REDUNDANT DETECTORS)
+
+CUSUM (Section 9) already accumulates residuals to surface persistent bias
+and is one of the standard change-point techniques. Running CUSUM and a
+second, independently tuned change-point detector in parallel duplicates
+effort for the same evidence families and downstream consumers (drift
+diagnosis, health trajectory, maintenance recommendation, explainability)
+without a demonstrated accuracy gain.
+
+For Phase 1, CUSUM is the single primary drift/change-point detector. A
+separate detector (Page-Hinkley, simple residual-distribution change, or
+PELT for offline historical analysis) is treated as an optional secondary
+confirmation signal only, added later if benchmarking (Section 31 ablation
+study) shows a specific fault class that CUSUM alone misses. It is not part
+of the default Phase-1 evidence path.
+
+HACKATHON RULE
+
+Prefer simple, reliable change detection over unnecessary algorithmic
+complexity - this is exactly why CUSUM alone is the Phase-1 default rather
+than maintaining two parallel detectors.
+
+INTERACTION
+
+CUSUM's change-point evidence strengthens:
+- drift diagnosis
+- health trajectory
+- maintenance recommendation
+- explainability
+
+PELT remains available for offline historical analysis (e.g., retrospective
+degradation studies) where it is not on the real-time evidence path.
+
+
+====================================================================
+11. LAYER 4 – TERRAIN-AWARE SPATIAL CORROBORATION
+====================================================================
+
+WHAT IT DOES
+
+Compares a station with nearby AWS observations while accounting for
+latitude, longitude and elevation.
+
+WHY IT IS NEEDED
+
+A nearby station may observe different weather because of elevation or
+terrain. Distance alone can therefore produce false alarms.
+
+METADATA USED
+
+- latitude
+- longitude
+- elevation
+
+FEATURE A – TEMPERATURE ELEVATION CORRECTION
+
+T_target =
+T_neighbor - Gamma*(z_target-z_neighbor)/1000
+
+Gamma in K/km.
+
+A generic initial value around 6.5 K/km may be used as a starting assumption,
+but local/regime-specific calibration is preferred.
+
+FEATURE B – PRESSURE NORMALIZATION
+
+Hypsometric relationship:
+
+P0 = P * exp(g*z/(R_d*T_v))
+
+where:
+P0 = reference-level pressure
+P = observed pressure
+g = gravitational acceleration
+z = elevation difference/reference height
+R_d = dry-air gas constant
+T_v = virtual temperature in K
+
+FEATURE C – RELATIVE HUMIDITY
+
+Do NOT invent a universal RH altitude lapse rate.
+
+Instead use:
+- local neighbour comparison
+- historical station relationships
+- moisture-derived features
+- temporal consistency
+
+FEATURE D – ORDINARY KRIGING
+
+Z_hat(x0) = sum_i lambda_i * Z(x_i)
+
+subject to:
+
+sum_i lambda_i = 1
+
+Weights come from the local variogram/covariance structure.
+
+WHY KRIGING IS POWERFUL
+
+It estimates a station's expected value from spatially correlated healthy
+stations and can provide an uncertainty estimate.
+
+IMPORTANT
+
+Spatial inconsistency is evidence, not automatic root cause.
+Microclimates and terrain can create legitimate differences.
+
+TRUSTED-NEIGHBOUR FILTER
+
+Neighbour observations must not be treated as equally trustworthy. Each station
+receives a dynamic station_trust_score based on:
+- current sensor-health state
+- recent anomaly burden
+- observation freshness
+- historical reliability
+- communication reliability
+
+Only sufficiently trusted and time-aligned neighbours contribute to spatial
+corroboration or healing. Spatial weights should combine trust, distance/spatial
+similarity, terrain/elevation compatibility and temporal alignment.
+
+INTERACTION
+
+Spatial corroboration is especially important for distinguishing:
+- genuine extreme weather
+from
+- isolated station faults.
+
+TIME ALIGNMENT
+
+Neighbour observations must fall within a configured temporal alignment window.
+Asynchronous or stale observations are excluded or down-weighted. Spatial
+comparison is never allowed to treat arbitrarily distant timestamps as
+simultaneous weather.
+
+
+====================================================================
+12. EVIDENCE QUALITY AND TRUST LAYER
+====================================================================
+
+PURPOSE
+
+Before combining physics, temporal, spatial, sensor and historical evidence,
+AtmoSense evaluates whether each evidence source is itself trustworthy.
+This prevents a faulty neighbour, stale observation, missing channel or failed
+subsystem from dominating the final decision.
+
+EVIDENCE SOURCES
+
+Physics -------------------> quality_p
+Temporal ------------------> quality_t
+Spatial -------------------> quality_s
+Sensor behaviour ----------> quality_d
+Historical baseline --------> quality_h
+
+Each quality value is in [0,1] and considers: freshness, completeness, source
+health, sample count, model availability and known failure of the producing
+subsystem. Evidence contributions are down-weighted or removed when quality is
+low.
+
+TRUSTED-PREDICTOR MASK
+
+Healing may only use predictor channels and stations whose trust score exceeds
+a configured threshold. If temperature is suspect, for example, RH-based
+reconstruction must not blindly use the same suspect temperature as an input.
+This prevents circular healing and error propagation.
+
+TRAINING-DATA LINEAGE FOR HEALING MODELS (ANTI-FEEDBACK-LOOP RULE)
+
+The trusted-predictor mask above stops a suspect CURRENT channel from being
+used as an input to CURRENT healing. The same principle must extend to
+HISTORICAL data used to train or fit Tier-2 and Tier-3 healing models
+(Sections 20-21).
+
+WHY IT IS NEEDED
+
+Tier-2 causal-time Ridge regression and Tier-3 climatological baselines are
+both fitted on historical observations. Over time, a growing share of
+"history" will itself consist of RECONSTRUCTED or IMPUTED values rather than
+RAW/VALID ones. If those are not excluded, each future healing decision is
+partly built on the errors of past healing decisions, compounding drift
+across generations of reconstruction.
+
+RULE
+
+Tier-2 and Tier-3 model fitting must use only channel records whose status
+is VALID (i.e., RAW observations that passed physics/temporal/spatial
+validation). RECONSTRUCTED and IMPUTED records are excluded from training
+data by default.
+
+LINEAGE
+
+Every fitted Tier-2/Tier-3 model version records the data-status filter and
+date range used to produce it, so training-data provenance is auditable
+alongside model/version provenance (see FINAL DATA MODEL, Section 39).
+
+FAILURE ISOLATION
+
+If a spatial service, ML model or other evidence provider fails, the pipeline
+degrades gracefully: the failed evidence source is marked unavailable, the
+remaining deterministic evidence continues, confidence is reduced, and healing
+is blocked if the remaining evidence is insufficient.
+
+CORRELATED / REGIONAL OUTAGE DETECTION
+
+WHY IT IS NEEDED
+
+Neighbouring stations are not statistically independent. A storm severe
+enough to produce genuine extreme weather is also the kind of event most
+likely to knock out power or communication at several nearby stations at
+once. If spatial evidence quality is scored purely per-station, a regional
+outage during a genuine extreme event degrades exactly the evidence source
+needed to distinguish real weather from sensor fault, at the moment it
+matters most.
+
+WHAT IT DOES
+
+Tracks the fraction of stations within a region/neighbourhood that
+transition to OFFLINE or PARTIAL availability within a short rolling window.
+If this fraction exceeds a configured threshold, the layer emits a
+regional_outage_signal alongside the normal per-station evidence-quality
+vector.
+
+HOW IT IS USED
+
+When regional_outage_signal is active for a station's neighbourhood:
+
+- Reduced spatial evidence quality is treated as a systemic signal, not
+  independent per-station sensor unreliability.
+- The weather-vs-fault hypothesis engine biases toward PRESERVE or
+  UNRESOLVED rather than FAULT for affected stations, since a mass outage is
+  itself weak evidence of a shared external event rather than N independent
+  sensor failures.
+- Remaining physics and historical-baseline evidence (which do not depend on
+  neighbour availability) are weighted more heavily for the duration of the
+  regional_outage_signal.
+
+INTERACTION
+
+This signal feeds the evidence-quality vector already defined above and the
+weather-vs-fault hypothesis engine (Section 13). It does not bypass
+DO_NOT_HEAL: healing remains blocked under insufficient evidence exactly as
+before. It only changes how a station's classification confidence is
+interpreted during a shared regional event.
+
+COST
+
+Low. This is a simple rolling count over already-tracked station
+availability metadata, not a new data source.
+
+OUTPUT
+
+The layer produces an evidence-quality vector, trusted-neighbour set,
+trusted-predictor mask, regional_outage_signal and evidence completeness
+score for the hypothesis and healing engines.
+
+====================================================================
+13. WEATHER-vs-SENSOR-FAULT HYPOTHESIS ENGINE
+====================================================================
+
+THIS IS ONE OF AtmoSense'S CORE DIFFERENTIATORS.
+
+Instead of asking only:
+"Is this value unusual?"
+
+AtmoSense asks:
+"Is this unusual value more likely to be real weather or a sensor fault?"
+
+TWO COMPETING HYPOTHESES
+
+H_weather = genuine meteorological observation
+H_fault   = sensor/system failure
+
+EVIDENCE FAMILIES
+
+- physics
+- temporal behaviour
+- spatial corroboration
+- sensor behaviour
+- persistence
+- network coherence
+- historical baseline
+
+EXPLICIT SCORE MODEL
+
+Each evidence family is normalized to [0,1]. Let:
+
+W = w_p P_weather + w_t T_weather + w_s S_weather + w_h H_weather
+    + w_n N_weather + w_b B_weather
+
+F = v_p P_fault + v_t T_fault + v_s S_fault + v_d D_fault
+    + v_n N_fault + v_b B_fault
+
+where the weights are configured on the validation set and frozen before the
+final test. W and F are evidence scores, NOT probabilities.
+
+A calibrated confidence layer then maps the combined evidence and context to
+confidence values, for example:
+
+C_fault = Calibrate(F - W, evidence_quality, uncertainty)
+C_weather = Calibrate(W - F, evidence_quality, uncertainty)
+
+Calibration may use Platt scaling, isotonic regression or another validated
+method. The final system must distinguish raw evidence scores from calibrated
+confidence.
+
+DECISION
+
+High weather evidence:
+PRESERVE.
+
+High fault evidence:
+DIAGNOSE and potentially HEAL.
+
+Ambiguous evidence:
+UNRESOLVED / DO_NOT_HEAL.
+
+WHY THIS IMPROVES ACCURACY
+
+A conventional threshold system may reject a genuine heatwave simply because
+the temperature is extreme.
+
+AtmoSense checks whether nearby stations and the network show a coherent
+extreme. If they do, the extreme is preserved.
+
+COMPUTATIONAL COST
+
+Moderate. Most component evidence is already computed upstream.
+
+
+====================================================================
+14. EXTREME-WEATHER PRESERVATION
+====================================================================
+
+CORE RULE
+
+EXTREME DOES NOT AUTOMATICALLY MEAN FAULTY.
+
+WHAT IT DOES
+
+Protects genuine meteorological extremes from being "cleaned away".
+
+TEST CLASSES
+
+- heat events
+- cold events
+- high humidity events
+- pressure extremes
+- rapid legitimate transitions
+
+METRIC
+
+EWPR =
+genuine extreme observations correctly preserved /
+total genuine extreme observations
+
+Engineering target:
+>= 99%
+
+This is a TARGET, not an achieved result until benchmarked.
+
+WHY IT MATTERS
+
+For an operational weather network, deleting a true extreme is potentially
+more damaging than retaining an unusual but valid observation.
+
+INTERACTION
+
+EWPR must be evaluated alongside:
+- fault recall
+- false alarms
+- detection latency
+- healing accuracy
+
+
+====================================================================
+15. LAYER 6 – FAILURE MODE FINGERPRINTING
+====================================================================
+
+WHAT IT DOES
+
+Converts a generic anomaly into a likely physical/operational failure mode.
+
+WHY IT IS NEEDED
+
+"Anomaly detected" is less useful to an operator than:
+"Temperature sensor likely drifting; maintenance recommended."
+
+FINGERPRINT 1 – ELECTRICAL / NOISE
+
+Evidence:
+- isolated single-channel spike
+- abrupt residual
+- rapid return
+- other channels relatively normal
+- repeated noise signature
+
+Likely interpretation:
+electrical interference or unstable measurement.
+
+FINGERPRINT 2 – MECHANICAL FREEZE / STUCK SENSOR
+
+Evidence:
+- near-zero variance
+- repeated identical values
+- prolonged persistence
+- other channels continue moving
+
+Likely interpretation:
+stuck/frozen transducer.
+
+FINGERPRINT 3 – CALIBRATION DRIFT / FOULING
+
+Evidence:
+- persistent residual
+- slowly changing bias
+- CUSUM accumulation (primary change-point signal, Section 10)
+- persistent spatial disagreement
+
+Likely interpretation:
+calibration degradation or environmental fouling.
+
+FINGERPRINT 4 – TELEMETRY CORRUPTION
+
+Evidence:
+- missing all three values
+- packet loss
+- malformed packet
+- timeout
+
+Likely interpretation:
+communication/system failure.
+
+FINGERPRINT 5 – THERMODYNAMIC INCONSISTENCY
+
+Evidence:
+- hard physical violation
+- moisture counterfactual mismatch
+- implausible T/P/RH relationship
+
+Likely interpretation:
+sensor inconsistency requiring deeper verification.
+
+FINGERPRINT 6 – SPATIAL INCONSISTENCY
+
+Evidence:
+- station differs from network after terrain normalization
+
+IMPORTANT:
+Must be cross-checked against weather coherence and terrain.
+
+OUTPUT EXAMPLE
+
+ROOT CAUSE:
+Mechanical freeze / stuck temperature sensor
+
+CONFIDENCE:
+0.94
+
+EVIDENCE:
+- variance extremely low
+- repeated value pattern
+- neighbouring stations changing
+- pressure/RH remain dynamic
+
+COMPUTATIONAL COST
+
+Low. Fingerprinting is mostly rule/evidence aggregation.
+
+
+====================================================================
+16. LAYER 7 – MACHINE LEARNING
+====================================================================
+
+RECOMMENDED PHASE-1 MODEL
+
+Random Forest or Gradient Boosting classifier.
+
+For the strongest practical accuracy/latency implementation, benchmark a
+lightweight gradient-boosting implementation against Random Forest rather than
+assuming one model is universally superior.
+
+WHY ML IS DOWNSTREAM
+
+The system first generates physically and statistically meaningful evidence.
+ML then combines those evidence features to classify fault modes.
+
+This improves:
+- explainability
+- data efficiency
+- robustness
+- validation
+- debugging
+
+FEATURES
+
+- robust z-scores
+- rolling variance
+- rate-of-change
+- thermodynamic residual
+- spatial residual
+- normalized pressure residual
+- temperature residual
+- CUSUM
+- change-point indicator
+- freeze indicator
+- missingness
+- persistence
+- historical baseline deviation
+- network/weather coherence
+
+WHY NOT A GIANT DEEP MODEL?
+
+- limited labelled field faults
+- higher compute
+- higher latency
+- difficult explainability
+- overfitting risk
+- difficult hackathon validation
+
+MODEL OUTPUT
+
+- fault class
+- class confidence
+- calibrated confidence, where possible
+
+CLASS IMBALANCE
+
+Faults are rarer than normal observations. Therefore evaluate:
+- precision
+- recall
+- F1
+- AUPRC
+- MCC
+and not accuracy alone.
+
+FUTURE NEURAL MODEL
+
+If a neural model is later deployed at the edge:
+- use int8 quantization
+- consider QAT
+- benchmark accuracy loss and latency impact
+
+
+====================================================================
+17. COUNTERFACTUAL EXPLAINABILITY
+====================================================================
+
+THIS IS A CORE EXPLAINABILITY FEATURE.
+
+IMPORTANT:
+Do NOT call deterministic rule contributions "SHAP".
+
+Instead, use counterfactual evidence attribution.
+
+DEFINE:
+
+A_full = anomaly score using all evidence.
+
+Then remove one evidence family:
+
+A_without_physics
+A_without_temporal
+A_without_spatial
+A_without_sensor_behaviour
+
+CONTRIBUTION
+
+Contribution_physics =
+A_full - A_without_physics
+
+Similarly for:
+- temporal
+- spatial
+- sensor behaviour
+
+WHAT THIS MEANS
+
+If removing physics evidence causes a large drop in anomaly score, physics
+was an important reason for the decision.
+
+DASHBOARD EXAMPLE
+
+FAULT LIKELY
+
+Temporal evidence:       STRONG
+Spatial evidence:        STRONG
+Thermodynamic evidence:  MODERATE
+Freeze evidence:         STRONG
+Weather confidence:      LOW
+Fault confidence:        HIGH
+
+WHY IT SCORES WELL
+
+The operator can understand the decision rather than seeing only:
+"ML says faulty."
+
+INTERACTION
+
+Explainability consumes evidence generated by every upstream module.
+
+
+====================================================================
+CONFIDENCE AND UNCERTAINTY CONTRACT
+====================================================================
+
+Every healing method must return a common structure:
+
+- predicted_value
+- uncertainty_interval or prediction_std
+- method
+- evidence_count
+- evidence_quality
+- trusted_predictor_count
+- neighbour_trust_summary
+- physics_validation_result
+- temporal_validation_result
+
+HEALING CONFIDENCE
+
+Healing confidence is a function of:
+- fault confidence
+- reconstruction uncertainty
+- trusted-neighbour quality
+- temporal consistency
+- physics validation
+- predictor trust
+
+A reconstruction is accepted only if its confidence and validation criteria pass
+configured gates. Otherwise the result is DO_NOT_HEAL. Confidence must be
+calibrated on a validation set before final thresholds are frozen.
+
+====================================================================
+18. LAYER 8 – CONFIDENCE-AWARE SELF-HEALING
+====================================================================
+
+WHAT IT DOES
+
+Reconstructs a trusted value only when there is enough evidence that the
+original observation is faulty and the replacement is reliable.
+
+WHY IT IS NEEDED
+
+Automatic imputation can be dangerous if the system confidently fills in a
+value that was actually a real meteorological event.
+
+RULE
+
+NEVER OVERWRITE RAW OBSERVATIONS.
+
+STORE:
+
+RAW STREAM
++
+TRUSTED/HEALED STREAM
+
+CONFIDENCE GATE
+
+Healing is allowed only if:
+
+1. fault confidence is high
+2. reconstruction uncertainty is acceptable
+3. healthy evidence exists
+4. physics constraints pass
+5. temporal/spatial evidence is not contradictory
+
+Otherwise:
+
+DO_NOT_HEAL
+
+This makes uncertainty a designed safety mechanism.
+
+HEALING CASCADE
+
+Tier 1 -> terrain-aware kriging
+Tier 2 -> causal Ridge
+Tier 3 -> climatological baseline
+Then -> physics projection
+Then -> accept/reject
+
+WHY CASCADE
+
+Use the richest reliable evidence first and fall back only when necessary.
+
+
+====================================================================
+19. TIER 1 – TERRAIN-AWARE KRIGING HEALING
+====================================================================
+
+WHAT IT DOES
+
+Uses healthy neighbouring AWS stations to reconstruct a faulty observation.
+
+TEMPERATURE
+
+First apply elevation adjustment.
+
+PRESSURE
+
+Normalize pressure for elevation before spatial estimation.
+
+RH
+
+Use local/regime-aware spatial relationships rather than a universal
+altitude correction.
+
+WHY IT IS FIRST
+
+Neighbouring observations are often the strongest evidence for a local
+meteorological state.
+
+UNCERTAINTY
+
+Kriging should provide an uncertainty estimate where the implementation
+supports it.
+
+VARIOGRAM CACHING FOR SCALABILITY
+
+WHAT IT DOES
+
+Separates the expensive part of kriging (fitting the variogram/covariance
+structure of a station's neighbourhood) from the cheap part (solving for
+weights against an already-fitted structure).
+
+WHY IT IS NEEDED
+
+A station's neighbour set and their spatial covariance structure change
+slowly - materially slower than individual observations arrive. Refitting
+the full variogram on every escalated observation wastes compute and, at
+scale, becomes the dominant cost during periods when many stations escalate
+at once (see Section 27, Burst-Load Handling).
+
+DESIGN
+
+1. Fit/refresh each station's variogram model on a periodic schedule (e.g.,
+   hourly or daily), using its current trusted-neighbour set.
+2. Cache the fitted covariance structure and the corresponding weight-solve
+   inputs per station-neighbourhood.
+3. Per-observation kriging calls reuse the cached structure and only solve
+   for weights against the current neighbour readings - not refit the
+   variogram from scratch.
+4. Invalidate and refit the cache early if the trusted-neighbour set changes
+   materially (e.g., a neighbour goes OFFLINE or its station_trust_score
+   drops below threshold).
+
+COST
+
+Moves the expensive fitting step off the per-observation path and onto a
+low-frequency background job, while the per-observation solve remains a
+small, fast operation against a fixed neighbour count.
+
+DO NOT HEAL WHEN
+
+- no trustworthy neighbours exist
+- spatial field is unstable
+- uncertainty is too high
+- physics validation fails
+
+
+====================================================================
+20. TIER 2 – CAUSAL-TIME RIDGE REGRESSION
+====================================================================
+
+WHAT IT DOES
+
+Uses currently healthy variables and temporal features to reconstruct a
+missing/faulty variable.
+
+EXAMPLE
+
+T_hat =
+beta0 + beta1*P + beta2*RH
++ beta3*sin(hour)
++ beta4*cos(hour)
+
+RIDGE OBJECTIVE
+
+min_beta ||y - X*beta||^2 + alpha||beta||^2
+
+WHY RIDGE
+
+- lightweight
+- stable with correlated predictors
+- fast
+- easy to explain
+- suitable for real-time inference
+
+CAUSAL RULE
+
+Use only information available at decision time.
+
+DO NOT use a bidirectional LSTM as the default real-time imputer because it
+requires future context.
+
+A causal GRU/TCN can be a future extension if field data justifies it.
+
+TRAINING DATA RULE
+
+Model fitting follows the training-data lineage rule defined in Section 12
+(Evidence Quality and Trust Layer): only VALID-status historical records are
+used to fit beta0..beta4, excluding RECONSTRUCTED/IMPUTED history.
+
+
+====================================================================
+21. TIER 3 – CLIMATOLOGICAL DIURNAL BASELINE
+====================================================================
+
+WHAT IT DOES
+
+Uses historical good observations to estimate what the station normally
+looks like at a given time.
+
+GROUP BY
+
+- station
+- month/season
+- hour-of-day
+- optional weather regime
+
+WHY IT EXISTS
+
+It is a reliable fallback when neighbour data or current cross-variable
+relationships are insufficient.
+
+LIMITATION
+
+It may miss unusual but genuine weather events.
+
+Therefore it should be lower priority than current spatial/temporal evidence.
+
+UNCERTAINTY
+
+Historical variability should be retained so the system knows when the
+climatological estimate is weak.
+
+TRAINING DATA RULE
+
+The historical baseline is built only from VALID-status observations, per
+the training-data lineage rule in Section 12. RECONSTRUCTED/IMPUTED records
+are excluded so the climatological baseline does not absorb the system's own
+past reconstruction errors.
+
+
+====================================================================
+22. PHYSICS VALIDATION / CONSTRAINT GATE AND HEALING REJECTION
+====================================================================
+
+WHAT IT DOES
+
+Acts as the final safety layer after a reconstruction model generates a value.
+
+VALIDATE:
+
+- RH in [0,100]
+- e physically plausible
+- P > e
+- q >= 0
+- station operational bounds
+- consistency with healthy channels
+
+If invalid:
+
+REJECT HEALING.
+
+IMPORTANT TERMINOLOGY
+
+Unless an actual neural network is trained with physics residual losses,
+call this:
+
+"Physics-Constrained Reconstruction"
+or
+"Physics Projection"
+
+Do not claim a full PINN without implementing a PINN.
+
+
+====================================================================
+23. SENSOR HEALTH TRAJECTORY
+====================================================================
+
+WHAT IT DOES
+
+Tracks gradual deterioration instead of waiting for complete failure.
+
+WHY IT IS NEEDED
+
+A binary HEALTHY/FAILED state misses the period when maintenance could have
+prevented failure.
+
+HEALTH SCORE EXAMPLE
+
+100 = healthy
+80  = minor degradation
+60  = warning
+40  = maintenance recommended
+20  = severe degradation
+0   = failed
+
+HEALTH FEATURES
+
+- anomaly burden
+- CUSUM
+- change points
+- repeated fault events
+- persistence
+- confidence
+- reconstruction frequency
+- long-term spatial residual
+
+CONCEPTUAL HEALTH MODEL
+
+health_score(t) should decrease as persistent evidence of degradation grows,
+and recover only when sustained healthy behaviour is demonstrated.
+
+DO NOT present arbitrary scoring weights as scientifically validated until
+they are tuned on benchmark data.
+
+
+====================================================================
+24. SENSOR HEALTH & PREDICTIVE MAINTENANCE
+====================================================================
+
+WHAT IT DOES
+
+Converts sensor-health evidence into an actionable maintenance recommendation.
+
+RISK SIGNALS
+
+- increasing anomaly frequency
+- sustained CUSUM
+- repeated fault fingerprints
+- declining health score
+- repeated self-healing
+- increasing uncertainty
+- persistent spatial residual
+
+EXAMPLE
+
+STATION AWS_03
+STATUS: MAINTENANCE RECOMMENDED
+
+REASONS:
+- temperature residual increasing
+- CUSUM threshold exceeded
+- repeated suspicious observations
+- persistent neighbour disagreement
+- health score declining
+
+WHY IT IS INNOVATIVE
+
+Instead of reacting after a sensor completely fails, AtmoSense identifies
+degradation early.
+
+METRIC
+
+Track cumulative residual drift error over a rolling window and the lead time
+between degradation warning and confirmed fault.
+
+
+====================================================================
+25. REAL-TIME ARCHITECTURE
+====================================================================
+
+NORMAL PATH
+
+AWS -> ESP32 -> cheap QC -> local acceptance -> heartbeat
+
+SUSPICIOUS PATH
+
+AWS -> ESP32 -> trigger -> central verification
+                           |
+                           +-- physics
+                           +-- temporal
+                           +-- spatial
+                           +-- ML
+                           +-- healing
+
+CRITICAL PATH
+
+AWS -> ESP32 -> high-priority escalation -> full context verification
+
+CONCURRENCY RULE
+
+Physics, temporal (including CUSUM), spatial verification and sensor
+behaviour do not depend on each other's output - only on the raw
+observation and each one's own history/neighbour data. They are executed
+concurrently rather than sequentially, and only the weather-vs-fault
+hypothesis engine waits for all of them to complete. This keeps end-to-end
+P95/P99 latency close to the slowest single evidence source (typically
+spatial corroboration) rather than the sum of all of them.
+
+WHY THIS IMPROVES REAL-TIME SCORE
+
+Most normal observations avoid expensive processing.
+
+MEASURE, DO NOT GUESS
+
+- edge latency
+- API latency
+- physics latency
+- temporal latency
+- spatial latency
+- ML latency
+- healing latency
+- total end-to-end latency
+
+REPORT:
+
+P50
+P95
+P99
+
+ALSO MEASURE:
+
+- observations/second
+- concurrent stations
+- edge CPU
+- edge RAM
+- packet size
+- cloud escalation rate
+
+
+====================================================================
+26. ENERGY-EFFICIENT ARCHITECTURE
+====================================================================
+
+ENERGY EFFICIENCY IS A MAJOR DIFFERENTIATOR.
+
+CORE IDEA
+
+Do not spend the same computational/communication budget on every observation.
+
+RESOURCE-AWARE LEVELS
+
+LEVEL 0 – CHEAPEST
+- range
+- missingness
+
+LEVEL 1 – LOW COST
+- median
+- MAD
+- variance
+- rate-of-change
+
+LEVEL 2 – MODERATE
+- thermodynamic consistency
+- temporal/CUSUM
+
+LEVEL 3 – EXPENSIVE
+- spatial verification
+- ML
+- deep diagnosis
+- healing
+
+NORMAL
+-> stay low
+
+SUSPICIOUS
+-> escalate
+
+CRITICAL
+-> full verification
+
+ADAPTIVE TRANSMISSION
+
+NORMAL
+-> low-bandwidth heartbeat
+
+CHANGING
+-> increased transmission
+
+SUSPICIOUS
+-> full observation/context window
+
+CRITICAL
+-> high-resolution context + verification
+
+ADAPTIVE SAMPLING
+
+Where hardware permits:
+
+stable
+-> lower sensing/processing burden
+
+changing
+-> higher sampling
+
+anomaly
+-> maximum resolution
+
+PHASE-1 RULE
+
+Adaptive transmission is safer and easier than aggressively switching physical
+sensors on/off.
+
+ENERGY METRIC
+
+E_obs =
+(E_sampling + E_compute + E_communication) / N_observations
+
+ENERGY SAVING
+
+Energy_Saving =
+1 - (E_AtmoSense / E_baseline)
+
+BASELINE
+
+Use a clearly defined fixed-rate transmission baseline.
+
+MEASURE
+
+- CPU time
+- RAM
+- packet count
+- transmitted bytes
+- cloud calls
+- current/power where hardware permits
+- battery impact where measurable
+
+TARGET
+
+Reduce energy while keeping:
+- fault recall high
+- EWPR high
+- detection latency low
+
+Never claim an energy percentage until measured.
+
+
+====================================================================
+27. SCALABILITY ARCHITECTURE
+====================================================================
+
+TARGET SCORE:
+
+7.8–8.3
+
+STRATEGY
+
+Build a station-independent processing architecture without spending the
+hackathon on enterprise infrastructure.
+
+ARCHITECTURAL PRINCIPLE
+
+Station processing must be independent.
+
+Example:
+
+process_station(station_id, observation_window)
+
+Avoid station-specific hard-coded logic.
+
+STATION-PARALLEL DESIGN
+
+Station A ----+
+Station B ----+
+Station C ----+--> processing workers
+Station D ----+
+
+CENTRAL QC AVAILABILITY (NO SINGLE POINT OF FAILURE)
+
+WHAT IT DOES
+
+Ensures that a single crashed or unreachable central QC process cannot stall
+verification for the entire fleet.
+
+WHY IT IS NEEDED
+
+The NORMAL path is handled entirely at the edge, but SUSPICIOUS and CRITICAL
+observations depend on central verification. If central QC is a single
+process, its failure silently stalls exactly the observations that matter
+most, while NORMAL traffic continues to look healthy.
+
+DESIGN
+
+Because process_station(station_id, observation_window) is already
+station-independent (see STATION-PARALLEL DESIGN above), central QC can run
+as a small pool of two or more stateless worker replicas behind a basic
+queue/dispatcher, with no change to the processing logic itself. Any worker
+can process any station's escalated observation.
+
+EDGE FALLBACK ON UNREACHABILITY
+
+If the ESP32 cannot reach central QC for a SUSPICIOUS/CRITICAL escalation:
+
+1. Buffer the observation locally with retry and exponential backoff.
+2. Mark the observation state as PENDING_VERIFICATION rather than silently
+   dropping or silently accepting it as VALID.
+3. Once central QC becomes reachable, process the buffered backlog in
+   timestamp order before resuming live traffic.
+
+This keeps the "never fabricate trust" principle intact even when the
+central tier is temporarily degraded: an unverifiable observation stays
+PENDING rather than being misclassified in either direction.
+
+COST
+
+Low. Two replicas of an already-stateless worker plus a basic queue is
+standard practice, not new infrastructure, and does not require Phase-2
+tooling (Kubernetes/Kafka) to achieve.
+
+STREAMING
+
+AWS -> API -> real-time QC
+
+BATCH
+
+Historical AWS -> parallel QC/training/benchmark
+
+The same intelligence modules should support both.
+
+PHASE-1 STORAGE
+
+- raw observations
+- trusted observations
+- anomaly events
+- model metadata
+- maintenance events
+
+SCALABILITY TEST
+
+Simulate:
+10 stations
+100 stations
+1,000 logical stations
+
+Measure:
+- throughput
+- latency
+- CPU scaling
+- memory scaling
+- worker utilization
+
+The purpose is to demonstrate horizontal scalability by architecture, not
+physically deploy 1,000 AWS devices.
+
+BURST-LOAD HANDLING (CORRELATED ESCALATION)
+
+WHY IT IS NEEDED
+
+Escalation to SUSPICIOUS/CRITICAL is not independent across stations. A
+regional weather event (a storm front, a heatwave) can trigger escalation
+across many stations in the same area simultaneously - exactly when
+detection latency and accuracy matter most. Sizing the central verification
+tier only for average-case load risks contention or queuing delay during
+the events the system is most needed for.
+
+WHAT IT DOES
+
+Sizes and prioritizes central verification capacity against worst-case
+simultaneous-escalation load rather than average throughput alone.
+
+DESIGN
+
+1. Track the fraction of the fleet concurrently in SUSPICIOUS/CRITICAL state
+   as an explicit load signal, alongside raw observations/second.
+2. Provision (or, in Phase 2, autoscale) the central worker pool against a
+   configured worst-case simultaneous-escalation fraction, not just average
+   observations/second.
+3. Apply load-shedding priority under contention: CRITICAL escalations
+   preempt SUSPICIOUS ones in the processing queue, so warning-relevant
+   verification is never starved behind lower-priority work.
+4. If the queue still exceeds capacity, SUSPICIOUS observations may wait
+   (bounded, monitored delay) while CRITICAL ones are guaranteed prompt
+   processing; this is a controlled degradation, not silent data loss - the
+   raw observation is already stored (Layer 0) regardless of queue state.
+
+SCALABILITY TEST ADDITION
+
+Alongside the existing 10 / 100 / 1,000-station throughput test, include a
+burst scenario: a configured fraction of stations (e.g., 30-50%) transition
+to SUSPICIOUS/CRITICAL within the same short window, simulating a regional
+weather event. Measure queuing delay and confirm CRITICAL-path latency stays
+within target P95/P99 under this load.
+
+PHASE 2
+
+- Kafka/Redpanda
+- Kubernetes
+- autoscaling
+- distributed database
+- object storage
+- load balancing
+- HA/DR
+
+
+====================================================================
+28. DEPLOYABILITY ARCHITECTURE
+====================================================================
+
+TARGET SCORE:
+
+8.0
+
+WHAT TO IMPLEMENT
+
+- Docker
+- REST API
+- modular services
+- configuration-driven thresholds
+- schema validation
+- health endpoint
+- readiness endpoint
+- structured logging
+- latency metrics
+- model version metadata
+- reproducible benchmark
+- raw/trusted separation
+- error handling
+- restart-safe state where practical
+
+WHY THIS IS ENOUGH
+
+It demonstrates that the prototype is not merely a notebook. It can run as
+a reproducible service.
+
+DO NOT SPEND CORE HACKATHON TIME ON
+
+- full PKI
+- Kubernetes cluster
+- enterprise IAM
+- service mesh
+- full HA/DR
+
+
+====================================================================
+29. PRODUCTION AND CYBERSECURITY ROADMAP
+====================================================================
+
+Phase 1 should be credible enough for approximately 7–8/10 on production
+readiness while preserving hackathon time for accuracy and real-time work.
+
+PHASE 1 SECURITY (already implemented, not deferred)
+
+- JWT (dashboard/API users) + API-key (ESP32 devices) authentication
+- Basic three-role RBAC: VIEWER / ANALYST / ADMIN, gating endpoint access
+- bcrypt-hashed credentials and API keys
+
+RBAC and basic auth were originally scoped to Phase 2 in an earlier
+revision of this plan. They have since been pulled forward and built as
+part of Phase 1 (see architecture.md Section 6 Authentication Flow and Coding
+Division B1), because a lightweight three-role scheme is cheap relative
+to the heavier device-identity/PKI items below, which remain deferred.
+
+PHASE 2 SECURITY
+
+- device identity
+- mTLS
+- secure boot
+- signed firmware
+- signed OTA
+- secrets management
+- audit logging
+- network segmentation
+
+PHASE 2 SCALABILITY
+
+- Kafka/Redpanda
+- Kubernetes
+- autoscaling
+- distributed database
+- object storage
+- load balancing
+- HA/DR
+
+PHASE 2 MLOPS
+
+- MLflow/model registry
+- dataset versioning
+- feature versioning
+- drift monitoring
+- automatic retraining
+- calibration monitoring
+- model rollback
+- champion/challenger models
+
+PHASE 2 DEVICE FLEET
+
+- device registry
+- remote diagnostics
+- OTA management
+- battery monitoring
+- configuration management
+
+
+====================================================================
+30. DATA STRATEGY
+====================================================================
+
+USE
+
+1. historical AWS data
+2. clean normal observations
+3. expert/known QC labels
+4. synthetic fault injection
+5. controlled fault simulation
+6. genuine extreme-weather samples
+
+FAULT INJECTION
+
+- spike
+- freeze
+- drift
+- noise
+- telemetry loss
+- thermodynamic inconsistency
+- pressure anomaly
+- combined faults
+
+CRITICAL EVALUATION RULE
+
+Synthetic benchmark results must NOT be presented as field accuracy.
+
+CREDIBLE VALIDATION
+
+- realistic AWS data
+- expert-review labels where possible
+- unseen-station testing
+- seasonal validation
+- injected faults
+- genuine extremes
+
+LEAKAGE CONTROL
+
+Do not randomly split adjacent highly correlated time windows. Prefer
+time-aware and station-aware splits.
+
+
+====================================================================
+31. BENCHMARK DESIGN: BASELINES, ABLATIONS AND EVENT METRICS
+====================================================================
+
+BASELINE COMPARISONS
+
+AtmoSense must be compared against:
+1. conventional threshold/range QC
+2. statistical anomaly detector
+3. ML-only detector
+4. full AtmoSense pipeline
+
+ABLATION STUDY
+
+Measure the effect of removing one evidence family at a time:
+- no physics
+- no temporal intelligence
+- no spatial corroboration
+- no sensor-behaviour evidence
+- no ML classifier
+- no hypothesis engine
+- no edge gate
+
+This demonstrates that the architecture improves performance because of its
+combined evidence, rather than because of a single complex component.
+
+EVENT-LEVEL EVALUATION
+
+In addition to sample-level precision/recall/F1, report:
+- event recall
+- false events per evaluation period
+- time-to-detection per fault event
+- event duration coverage
+
+A 30-minute continuous fault is one operational event, not 30 independent
+failures.
+
+SAFETY METRICS
+
+Add:
+- False Healing Rate = unsafe/incorrect healing decisions divided by healing
+  opportunities
+- Unsafe Healing Rate = unsafe accepted reconstructions divided by accepted
+  reconstructions
+- DO_NOT_HEAL precision for ambiguous cases
+
+TEST PROTOCOL
+
+Use train -> validation -> threshold/model freeze -> final test. Thresholds and
+calibration must never be tuned on the final test set.
+
+REPRODUCIBILITY
+
+Record dataset version, fault-injection seed, injection configuration, model
+version, threshold configuration, software commit/version and benchmark config.
+
+INDEPENDENT EXTREME DEFINITION
+
+Extreme-weather preservation must use an independently defined event/extreme
+label source or a held-out ground-truth definition. Do not define an extreme as
+"whatever AtmoSense preserved" and then use that same definition to claim EWPR.
+
+====================================================================
+32. BENCHMARK SUITE
+====================================================================
+
+TEST CLASSES
+
+NORMAL
+SPIKE
+FREEZE
+DRIFT
+TELEMETRY LOSS
+THERMODYNAMIC INCONSISTENCY
+PRESSURE ANOMALY
+ELECTRICAL NOISE
+GENUINE EXTREME WEATHER
+COMBINED FAULT
+
+SPLITS
+
+- training
+- validation
+- unseen test
+- ideally unseen stations
+- seasonal holdout where possible
+
+KEY PRINCIPLE
+
+The benchmark must test both:
+
+"Can AtmoSense detect faults?"
+
+AND:
+
+"Can AtmoSense avoid damaging genuine weather observations?"
+
+
+====================================================================
+33. INDUSTRIAL-GRADE ACCURACY METRICS
+====================================================================
+
+PRECISION
+
+Precision = TP / (TP + FP)
+
+Meaning:
+When the system says "fault", how often is it correct?
+
+RECALL
+
+Recall = TP / (TP + FN)
+
+Meaning:
+How many actual faults did the system catch?
+
+F1
+
+F1 = 2*Precision*Recall / (Precision+Recall)
+
+FALSE ALARMS PER 1,000
+
+False alarms =
+1000 * FP / total observations
+
+DETECTION LATENCY
+
+Time from known fault onset to first correct detection.
+
+EWPR
+
+EWPR =
+genuine extremes correctly preserved /
+total genuine extremes
+
+PHVR
+
+Post-Healing Physics Violation Rate:
+
+PHVR =
+healed observations violating constraints /
+total healed observations
+
+HEALING MAE
+
+MAE = mean(|y_true - y_healed|)
+
+HEALING RMSE
+
+RMSE = sqrt(mean((y_true - y_healed)^2))
+
+ADDITIONAL RECOMMENDED METRICS
+
+- AUPRC for imbalanced fault detection
+- AUROC as a secondary ranking metric
+- MCC for robust binary classification assessment
+- class-specific precision/recall
+- confidence calibration
+- Brier score when probabilistic confidence is shown
+
+WHY THESE MATTER
+
+A model can have high overall accuracy simply because normal observations
+dominate the dataset. That is not enough for an operational anomaly detector.
+
+
+====================================================================
+34. REAL-TIME METRICS
+====================================================================
+
+MEASURE
+
+- edge latency P50/P95/P99
+- central verification latency P50/P95/P99
+- end-to-end latency P50/P95/P99
+- throughput observations/sec
+- concurrent stations
+- edge CPU
+- edge RAM
+- packet size
+- cloud calls per 1,000 observations
+- cloud escalation rate
+
+CLOUD ESCALATION RATE
+
+cloud verification observations /
+total observations
+
+Lower is desirable only if:
+- detection remains strong
+- EWPR remains strong
+- fault recall remains strong
+
+This prevents optimizing energy/latency by simply ignoring difficult cases.
+
+
+====================================================================
+35. ENERGY BENCHMARK
+====================================================================
+
+MEASURE
+
+- energy per observation
+- energy per anomaly decision
+- packet count
+- transmitted bytes
+- cloud calls
+- edge CPU time
+- estimated battery impact
+- energy saving vs fixed-rate baseline
+
+CORE OBJECTIVE
+
+Energy down
+WHILE
+Accuracy remains high
+AND
+Detection latency remains low.
+
+REPORT BOTH:
+
+Baseline:
+fixed-rate transmission / processing
+
+AtmoSense:
+adaptive edge-cloud policy
+
+Then calculate:
+
+Energy_Saving =
+1 - E_AtmoSense/E_baseline
+
+
+====================================================================
+36. DASHBOARD / UI
+====================================================================
+
+TARGET SCORE:
+
+9.5+
+
+The UI should be evidence-centric rather than a collection of generic charts.
+
+A. NETWORK HEALTH
+
+- total stations
+- healthy
+- warning
+- faulty
+- unresolved
+- maintenance required
+
+B. LIVE WEATHER
+
+- T
+- P
+- RH
+- station map
+- latest timestamp
+
+C. ANOMALY FEED
+
+- timestamp
+- station
+- severity
+- anomaly score
+- root cause
+- confidence
+
+D. EVIDENCE PANEL
+
+- physics evidence
+- temporal evidence
+- spatial evidence
+- sensor behaviour
+- weather confidence
+- fault confidence
+- counterfactual contributions
+
+E. SELF-HEALING AUDIT
+
+- raw value
+- trusted value
+- difference
+- reconstruction method
+- confidence
+- uncertainty
+- physics validation
+- reason
+
+F. SENSOR HEALTH
+
+- health trajectory
+- CUSUM
+- change point
+- fault count
+- maintenance status
+
+G. ENERGY
+
+- observations
+- edge decisions
+- cloud escalations
+- transmission reduction
+- measured/estimated energy saving
+
+KEY UI STORY
+
+Click an anomalous observation and the judge should immediately see:
+
+WHAT happened?
+WHY was it suspicious?
+WAS it real weather or a sensor fault?
+WHAT evidence supported the decision?
+WAS it healed?
+HOW confident was the system?
+WHAT is the sensor's long-term health?
+
+
+====================================================================
+37. DEMONSTRATION SCENARIOS
+====================================================================
+
+SCENARIO 1 – NORMAL
+
+Input:
+normal T/P/RH sequence.
+
+Expected:
+VALID
+low cloud escalation
+low resource usage
+
+Judge takeaway:
+normal observations are handled cheaply.
+
+SCENARIO 2 – GENUINE EXTREME WEATHER
+
+Nearby stations show coherent extreme conditions.
+
+Expected:
+PRESERVE
+no false healing
+
+Judge takeaway:
+AtmoSense does not confuse extreme weather with sensor failure.
+
+SCENARIO 3 – PHYSICALLY INCONSISTENT OBSERVATION
+
+Example:
+very high temperature combined with inconsistent RH/pressure behaviour.
+
+Expected:
+thermodynamic evidence
+fault suspicion
+confidence-aware diagnosis
+healing only if justified
+
+Judge takeaway:
+physics protects against blindly trusting ML.
+
+SCENARIO 4 – FROZEN SENSOR
+
+One variable becomes nearly constant while other variables and neighbouring
+stations continue moving.
+
+Expected:
+freeze fingerprint
+health decline
+maintenance recommendation
+safe healing if confidence permits
+
+SCENARIO 5 – GRADUAL DRIFT
+
+Small residual grows over time.
+
+Expected:
+CUSUM
+change point
+health deterioration
+maintenance warning
+
+SCENARIO 6 – TELEMETRY LOSS
+
+Expected:
+telemetry fault
+no fabricated observation
+heal only when context is sufficient
+otherwise DO_NOT_HEAL
+
+SCENARIO 7 – RAPID LEGITIMATE WEATHER TRANSITION
+
+Expected:
+preserve legitimate transition
+do not classify rapid change automatically as failure
+
+
+====================================================================
+38. FINAL SOFTWARE ARCHITECTURE
+====================================================================
+
+AtmoSense/
+|
++-- edge/
+|   +-- esp32_gate.cpp
+|   +-- fixed_point_qc.cpp
+|   +-- ring_buffer.cpp
+|
++-- ingestion/
+|   +-- schema.py
+|   +-- api.py
+|
++-- physics/
+|   +-- vapor.py
+|   +-- moisture.py
+|   +-- constraints.py
+|
++-- temporal/
+|   +-- robust_stats.py
+|   +-- cusum.py
+|   +-- changepoint.py
+|
++-- spatial/
+|   +-- terrain.py
+|   +-- pressure_normalization.py
+|   +-- kriging.py
+|
++-- intelligence/
+|   +-- weather_fault.py
+|   +-- classifier.py
+|   +-- fingerprints.py
+|   +-- confidence.py
+|
++-- healing/
+|   +-- kriging_imputer.py
+|   +-- ridge_imputer.py
+|   +-- climatology.py
+|   +-- physics_projection.py
+|
++-- health/
+|   +-- health_score.py
+|   +-- maintenance.py
+|
++-- energy/
+|   +-- escalation_policy.py
+|   +-- energy_metrics.py
+|
++-- explainability/
+|   +-- counterfactual.py
+|
++-- benchmark/
+|   +-- fault_injection.py
+|   +-- metrics.py
+|   +-- latency.py
+|   +-- energy.py
+|   +-- scalability.py
+|
++-- dashboard/
+|   +-- app.py
+|
++-- models/
+|   +-- model_version.json
+|
++-- deployment/
+|   +-- Dockerfile
+|   +-- requirements.txt
+|
++-- README.md
+
+
+====================================================================
+39. FINAL DATA MODEL
+====================================================================
+
+RAW_OBSERVATION
+
+- station_id
+- timestamp
+- T_raw
+- P_raw
+- RH_raw
+- device_id
+- metadata
+- ingestion_timestamp
+- T_availability / P_availability / RH_availability: COMPLETE / PARTIAL /
+  MISSING / OFFLINE (per-channel, per Section 1 channel-aware status model; this is
+  the availability axis and is tracked independently of the
+  measurement/source status axis carried on TRUSTED_OBSERVATION below —
+  the two must never be conflated)
+
+QC_EVENT
+
+- station_id
+- timestamp
+- anomaly_score
+- severity
+- state
+- root_cause
+- confidence
+- weather_score
+- fault_score
+- physics_evidence
+- temporal_evidence
+- spatial_evidence
+- sensor_behaviour_evidence
+- model_version
+
+TRUSTED_OBSERVATION
+
+- station_id
+- timestamp
+- T_trusted
+- P_trusted
+- RH_trusted
+- source: RAW / KRIGING / RIDGE / CLIMATOLOGY / IMPUTED (IMPUTED marks a
+  channel that was never physically observed, per the RAW/VALID/SUSPECT/
+  FAULT/RECONSTRUCTED/IMPUTED measurement-status axis in Section 1 — distinct from
+  KRIGING/RIDGE/CLIMATOLOGY, which mark a channel that WAS observed but
+  judged untrustworthy and reconstructed)
+- confidence
+- uncertainty
+- physics_validated
+- reconstruction_reason
+
+SENSOR_HEALTH
+
+- station_id
+- timestamp
+- health_score
+- CUSUM
+- change_point
+- anomaly_burden
+- maintenance_status
+
+STATION
+
+- station_id
+- latitude
+- longitude
+- elevation_m
+- region
+- device_id
+- firmware_version
+- sampling_interval
+- api_key_hash
+- is_active
+- registered_at
+
+Referenced by RAW_OBSERVATION.station_id, QC_EVENT.station_id,
+TRUSTED_OBSERVATION.station_id and SENSOR_HEALTH.station_id above; every
+station-scoped record depends on this table existing, so it is listed
+explicitly here rather than left implicit.
+
+MODEL_VERSION
+
+- model_name (e.g. classifier_rf / classifier_lgbm / ridge_T)
+- version_tag
+- git_sha
+- trained_at
+- data_status_filter: always VALID (training-lineage rule, Section 12)
+- data_date_range
+- metric_snapshot: F1 / AUPRC / MCC at training time
+- is_active
+
+QC_EVENT.model_version above is a reference into this table; this table
+is the provenance record required by Section 38 (model_version.json + git SHA).
+
+USERS
+
+- username
+- email
+- password_hash
+- role: VIEWER / ANALYST / ADMIN
+- is_active
+- last_login
+
+Backs the RBAC roles referenced in Section 29.
+
+
+====================================================================
+40. FINAL END-TO-END PSEUDOFLOW
+====================================================================
+
+function process_observation(obs):
+
+    store_raw(obs)
+
+    edge_result = edge_qc(obs)
+
+    if edge_result == NORMAL:
+        record_low_power_state()
+        return trusted_raw(obs)
+
+    # physics, temporal, spatial and behaviour evidence are independent
+    # given (obs, history, neighbours) and are computed concurrently, not
+    # sequentially - only the hypothesis engine below needs all of them
+    # (see Section 25, Concurrency Rule).
+
+    physics, temporal, cusum, spatial, behaviour = run_concurrently(
+        physics_qc(obs),
+        temporal_qc(obs),
+        update_cusum(obs),
+        spatial_corroboration(obs),
+        sensor_behaviour(obs)
+    )
+
+    # CUSUM is the Phase-1 primary drift/change-point signal (Section 10);
+    # a separate change-point detector is an optional secondary check, not
+    # part of the default path.
+
+    weather_score, fault_score =
+        weather_fault_hypothesis(
+            physics,
+            temporal,
+            spatial,
+            behaviour,
+            cusum
+        )
+
+    diagnosis = failure_fingerprint(...)
+
+    explanation = counterfactual_attribution(...)
+
+    confidence = confidence_gate(...)
+
+    if weather_score is high:
+
+        state = VALID   # extreme event preserved - genuine weather, keep raw
+        trusted = raw
+
+    elif fault_score is high and confidence is sufficient:
+
+        candidate = tier1_kriging()
+
+        if candidate unavailable:
+            candidate = tier2_ridge()
+
+        if candidate unavailable:
+            candidate = tier3_climatology()
+
+        candidate = physics_projection(candidate)
+
+        if candidate passes constraints:
+            state = RECONSTRUCTED
+            trusted = candidate
+        else:
+            state = DO_NOT_HEAL
+            trusted = raw
+
+    else:
+
+        state = UNRESOLVED
+        trusted = raw
+
+    update_sensor_health(...)
+
+    if maintenance_risk_high:
+        create_maintenance_ticket()
+
+    store_trusted_stream(...)
+
+    return result
+
+
+====================================================================
+41. IMPLEMENTATION STRATEGY
+====================================================================
+
+The project is not constrained to a 24–48 hour implementation window. Therefore
+the goal is a complete, deeply validated implementation rather than a reduced
+hackathon-only MVP. Core detection, physics, evidence fusion, self-healing,
+explainability, energy optimization, benchmarking, deployment and scalability
+should all be implemented and measured. Advanced enterprise hardening remains
+a roadmap only where it genuinely requires fleet-scale infrastructure.
+
+====================================================================
+42. FINAL IMPLEMENTATION ORDER
+====================================================================
+
+STEP 1
+Clean input schema and immutable raw stream.
+
+STEP 2
+Implement ESP32 fixed-point edge gate.
+
+STEP 3
+Implement range/rate/MAD/variance/freeze detection.
+
+STEP 4
+Implement thermodynamic formulas.
+
+STEP 5
+Implement conserved-moisture counterfactual.
+
+STEP 6
+Implement temporal residual engine.
+
+STEP 7
+Implement CUSUM.
+
+STEP 8
+Implement change-point/degradation detector.
+
+STEP 9
+Implement terrain-aware spatial corroboration.
+
+STEP 10
+Implement weather-vs-fault hypothesis engine.
+
+STEP 11
+Implement and benchmark the ML failure-mode classifier.
+
+STEP 12
+Implement counterfactual evidence attribution.
+
+STEP 13
+Implement confidence gate + DO_NOT_HEAL.
+
+STEP 14
+Implement Tier-1 kriging healing.
+
+STEP 15
+Implement Tier-2 causal-time Ridge healing (no future observations; "causal" refers to time availability, not causal inference).
+
+STEP 16
+Implement Tier-3 climatological fallback.
+
+STEP 17
+Implement physics validation / constraint gate and healing rejection.
+
+STEP 18
+Implement sensor health trajectory.
+
+STEP 19
+Implement maintenance recommendations.
+
+STEP 20
+Implement adaptive cloud escalation/transmission.
+
+STEP 21
+Implement energy measurement.
+
+STEP 22
+Implement API + dashboard.
+
+STEP 23
+Add structured logging, health/readiness and model versioning.
+
+STEP 24
+Create complete benchmark suite.
+
+STEP 25
+Run accuracy, latency, energy and scalability tests.
+
+STEP 26
+Tune thresholds and model calibration.
+
+STEP 27
+Run final demonstration scenarios.
+
+STEP 28
+Prepare judge presentation using measured results only.
+
+
+====================================================================
+43. WHAT TO OPTIMIZE FIRST
+====================================================================
+
+PRIORITY A – MAXIMUM SIH IMPACT
+
+1. Detection accuracy
+2. Extreme-weather preservation
+3. Real-time performance
+4. Explainability
+
+PRIORITY B – DIFFERENTIATION
+
+5. Energy efficiency
+6. Confidence-aware self-healing
+7. Sensor prognostics
+8. Evidence-centric UI
+
+PRIORITY C – CREDIBLE ENGINEERING
+
+9. Deployability
+10. Scalable architecture
+11. Production readiness
+
+PRIORITY D – PHASE 2
+
+12. Enterprise cybersecurity
+13. Kubernetes
+14. Kafka/Redpanda
+15. HA/DR
+16. Full MLOps
+17. Device fleet management
+
+
+====================================================================
+44. JUDGE-FACING DIFFERENTIATORS
+====================================================================
+
+1. Physics-constrained anomaly detection
+2. Weather-vs-sensor hypothesis competition
+3. Extreme-weather preservation
+4. Confidence-aware self-healing
+5. Immutable raw + trusted stream
+6. Predictive sensor-health trajectory
+7. Edge-first real-time intelligence
+8. Energy-aware adaptive communication
+9. Counterfactual explainability
+10. Terrain-aware network corroboration
+
+The combination is more important than any single feature.
+
+
+====================================================================
+45. FINAL HACKATHON STORY
+====================================================================
+
+PROBLEM
+
+AWS networks produce critical weather observations, but sensors can fail,
+drift, freeze, spike or lose communication.
+
+CONVENTIONAL QC
+
+"Is this value outside a threshold?"
+
+AtmoSense
+
+"CAN I TRUST THIS OBSERVATION?"
+
+AtmoSense first checks the sensor at the edge. It then combines meteorological
+physics, temporal behaviour, terrain-aware neighbouring stations and ML to
+separate genuine weather from sensor faults.
+
+IF THE OBSERVATION IS GENUINE:
+PRESERVE IT.
+
+IF IT IS A SENSOR FAULT:
+DIAGNOSE IT.
+
+IF RECONSTRUCTION IS RELIABLE:
+HEAL IT.
+
+IF EVIDENCE IS INSUFFICIENT:
+DO NOT HEAL.
+
+AT THE SAME TIME:
+- predict degradation
+- reduce unnecessary cloud communication
+- reduce energy consumption
+- preserve raw data
+- explain every decision
+
+FINAL ONE-LINE PITCH
+
+"AtmoSense AI transforms an AWS network from a passive collection of sensors
+into a self-aware, explainable and energy-efficient observation-trust network
+that detects faults, preserves real weather, predicts degradation and heals
+data only when it can be trusted."
+
+
+====================================================================
+46. CORE IMPLEMENTATION SUCCESS CHECKLIST
+====================================================================
+
+[ ] Three required meteorological inputs correctly processed
+[ ] Immutable raw observations
+[ ] ESP32 edge QC
+[ ] Range/rate/MAD/variance/freeze detection
+[ ] Physics formulas
+[ ] Conserved-moisture counterfactual
+[ ] Temporal QC
+[ ] CUSUM
+[ ] Change-point detection
+[ ] Terrain-aware spatial corroboration
+[ ] Weather-vs-fault hypothesis engine
+[ ] Failure fingerprinting
+[ ] ML failure classifier
+[ ] Counterfactual explainability
+[ ] Confidence-aware healing
+[ ] DO_NOT_HEAL
+[ ] Physics validation after healing
+[ ] Sensor-health trajectory
+[ ] Maintenance alerts
+[ ] Adaptive cloud escalation
+[ ] Energy measurement
+[ ] Latency P50/P95/P99
+[ ] Precision / Recall / F1
+[ ] AUPRC / MCC
+[ ] EWPR
+[ ] PHVR
+[ ] Healing MAE/RMSE
+[ ] False alarms per 1,000
+[ ] Scalability test
+[ ] Docker/API deployment
+[ ] Evidence-centric dashboard
+[ ] Model/version provenance
+[ ] Genuine extreme-weather demonstration
+[ ] Fault demonstrations
+[ ] Phase-2 production/security/scalability roadmap
+
+
+====================================================================
+47. FINAL ENGINEERING RULES
+====================================================================
+
+RULE 1
+Never overwrite raw AWS observations.
+
+RULE 2
+Never classify an extreme observation as faulty solely because it is extreme.
+
+RULE 3
+Never use "temperature rises, therefore RH must fall" as a hard rule.
+
+RULE 4
+Never call deterministic evidence attribution SHAP.
+
+RULE 5
+Never claim a full PINN unless an actual PINN is implemented and trained.
+
+RULE 6
+Never use future observations in a causal real-time imputer.
+
+RULE 7
+Never apply QAT to deterministic statistical DSP.
+
+RULE 8
+Never claim energy savings without measurement.
+
+RULE 9
+Never present synthetic fault-injection performance as field accuracy.
+
+RULE 10
+When evidence is insufficient, DO_NOT_HEAL.
+
+RULE 11
+Optimize accuracy and extreme-weather preservation before adding enterprise
+infrastructure.
+
+RULE 12
+Use measured P50/P95/P99 latency, accuracy, energy and scalability results
+in the final judge presentation.
+
+
+====================================================================
+END OF AtmoSense AI IMPROVED FINAL PROJECT PLAN
+====================================================================

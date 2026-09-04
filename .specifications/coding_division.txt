@@ -1,0 +1,752 @@
+====================================================================
+AtmoSense AI — CODING DIVISION & PINNED LIBRARY MANIFEST
+SIH26073 | v1.0
+Source of truth: PRD v2 + Tech Stack rev.4 + Architecture v1.6
+====================================================================
+
+PURPOSE
+This document defines:
+  1. How the codebase is divided into three parts for parallel,
+     debuggable, independently-testable development.
+  2. Every library and version used across the project, pinned
+     so integration never breaks mid-build.
+
+GOLDEN RULE
+No library version changes after this document is committed.
+Any upgrade requires a team decision + re-run of the full test suite.
+
+
+====================================================================
+SECTION 1 — BACKEND
+====================================================================
+
+Language: Python 3.12
+Entrypoint: backend/app/main.py
+
+The backend is subdivided into 6 sub-parts.
+Each sub-part has its own test module (see Section 3).
+
+──────────────────────────────────────────────────────────────────
+B1 — INGESTION & API  (backend/app/api/ + backend/app/ingestion/)
+──────────────────────────────────────────────────────────────────
+
+What it covers:
+  - FastAPI application factory, CORS, router wiring
+  - All HTTP route handlers (thin controllers — no business logic)
+  - WebSocket live feed handler
+  - Pydantic v2 request/response schemas
+  - Layer 0: schema validation + append-only raw DB write
+  - Retention (option (a), edge-local): the only rows that reach
+    raw_observation are heartbeat samples (reduced cadence), escalated
+    full packets and periodic VALID-only sync batches - full-rate NORMAL
+    telemetry is stored at the edge, never POSTed here (see architecture.md
+    data-flow retention policy)
+  - Authentication (JWT, OAuth2, API key, RBAC)
+  - Middleware: structured logging, rate limiting, latency timing
+
+Boundaries:
+  - Calls into B2 (pipeline) via qc_dispatcher.put()
+  - Never imports pipeline modules directly in route handlers
+  - Never contains QC logic, physics, or ML code
+
+Key files:
+  app/main.py               app/api/v1/*.py
+  app/auth/*.py             app/middleware/*.py
+  app/schemas/*.py          pipeline/ingestion/*.py
+
+Debug tip:
+  Run `uvicorn app.main:app --reload` independently.
+  All routes testable via auto-generated /docs (Swagger UI).
+  Test with httpx.AsyncClient — no real DB needed (use SQLite override).
+
+──────────────────────────────────────────────────────────────────
+B2 — PIPELINE CORE  (backend/pipeline/)
+──────────────────────────────────────────────────────────────────
+
+What it covers:
+  All QC intelligence — stateless, pure functions where possible.
+  Subdivided into pipeline sub-layers (each independently testable):
+
+  B2a — Edge mirror      (pipeline/edge/)
+        Python fixed-point reimplementation of ESP32 features A–G.
+        Must be bit-exact to C++ firmware. Golden-vector tested.
+
+  B2b — Physics engine   (pipeline/physics/)
+        Magnus/Tetens thermodynamics, conserved-moisture counterfactual,
+        hard constraint gate. Pure NumPy — no I/O, no DB.
+
+  B2c — Temporal         (pipeline/temporal/)
+        Long-window robust z-score, CUSUM, persistence, cross-channel.
+        Stateful per station (CUSUM state stored in sensor_health).
+
+  B2d — Spatial          (pipeline/spatial/)
+        Elevation correction, hypsometric pressure, ordinary kriging,
+        variogram cache, trusted-neighbour filter.
+        Depends on: station metadata DB reads + variogram cache.
+
+  B2e — Evidence & Hypothesis  (pipeline/evidence/ + pipeline/hypothesis/)
+        Evidence quality scoring, trusted-predictor mask, regional
+        outage detection, training lineage filter.
+        Hypothesis engine: W/F scoring, calibration, fingerprinting,
+        ML classifier inference.
+
+  B2f — Healing          (pipeline/healing/)
+        Confidence gate, Tier-1/2/3 cascade, physics projection gate.
+        Depends on: B2b (physics), B2d (kriging), DB (VALID history).
+
+  B2g — Health & Energy  (pipeline/health/ + pipeline/energy/)
+        Health score trajectory, maintenance recommendations,
+        adaptive escalation policy, energy measurement.
+
+  pipeline/orchestrator.py — wires B2a–B2g together;
+        calls asyncio.gather for concurrent evidence (B2b+B2c+B2d+B2e).
+
+Boundaries:
+  - Pure computation: no FastAPI imports, no HTTP logic
+  - DB access only via passed-in async session (injected from B3)
+  - Returns structured dataclasses / Pydantic models, never raw dicts
+
+Debug tip:
+  Every sub-layer (B2a–B2g) can be imported and called in isolation.
+  Use the benchmark runner (B5) as a live integration harness.
+  Add ATMOSENSE_LOG_LEVEL=DEBUG to see full evidence vectors per call.
+
+──────────────────────────────────────────────────────────────────
+B3 — DATABASE LAYER  (backend/app/db/ + backend/app/models/)
+──────────────────────────────────────────────────────────────────
+
+What it covers:
+  - SQLAlchemy 2.x async engine + session factory
+  - ORM models for all 7 tables (raw_observation, qc_event, trusted_observation,
+    sensor_health, station, model_version, users)
+  - Alembic migrations
+  - DB-level immutability trigger on raw_observation
+  - Dev/test data seeder
+  - Retention (option (a)): authoritative full-resolution raw lives at
+    the edge in a bounded per-station store; rows here are heartbeats +
+    escalated packets + periodic VALID-only sync batches; Tier-2/Tier-3
+    model fitting reads only synced VALID-status history (lineage rule)
+
+Boundaries:
+  - No business logic — only CRUD operations
+  - All queries parameterised (no raw SQL f-strings ever)
+  - Session injected via FastAPI dependency (never instantiated in pipeline)
+
+Debug tip:
+  Run `alembic upgrade head` against a local Postgres container.
+  Verify immutability trigger:
+    psql -c "UPDATE raw_observation SET temperature_c=0 WHERE id=1;"
+    → should RAISE EXCEPTION.
+  Use seed.py to populate realistic test data locally.
+
+──────────────────────────────────────────────────────────────────
+B4 — WORKERS  (backend/app/workers/)
+──────────────────────────────────────────────────────────────────
+
+What it covers:
+  - asyncio QC dispatcher (priority queue routing)
+  - QC worker pool (≥2 replicas, each calling B2 orchestrator)
+  - Background tasks: variogram cache refresh, outage monitor, health updater
+
+Boundaries:
+  - Reads from asyncio.Queue; writes results via B3 DB layer
+  - No direct HTTP knowledge — decoupled from FastAPI request cycle
+  - Worker count configured via WORKERS_COUNT env var
+
+Debug tip:
+  Workers started as FastAPI lifespan tasks.
+  Set WORKERS_COUNT=1 for deterministic single-threaded debug.
+  Log CUSUM state, queue depth, and evidence vectors at DEBUG level.
+
+──────────────────────────────────────────────────────────────────
+B5 — BENCHMARK SUITE  (backend/benchmark/)
+──────────────────────────────────────────────────────────────────
+
+What it covers:
+  - Seeded synthetic fault injector (all 10 fault classes)
+  - Metrics: Precision/Recall/F1/AUPRC/MCC/EWPR/PHVR/MAE/RMSE/FA-per-1000
+  - Per-stage latency harness (P50/P95/P99)
+  - Energy benchmark vs fixed-rate baseline
+  - Scalability simulation (10/100/1000 stations + burst scenario)
+  - Results written to Parquet (benchmark/results/)
+
+Boundaries:
+  - Standalone runner: can run without a live server (calls B2 directly)
+  - Never modifies production DB (uses isolated test DB or in-memory)
+  - Benchmark results tagged synthetic; never auto-promoted to presentation
+
+Debug tip:
+  Run: python -m benchmark.runner --config benchmark/configs/full.yaml
+  Inspect results in benchmark/results/*.parquet via pandas.
+  Check EWPR first — if < 99% target, inspect extreme-weather test class.
+
+──────────────────────────────────────────────────────────────────
+B6 — CONFIGURATION & DEPLOYMENT  (backend/config.py + deployment/)
+──────────────────────────────────────────────────────────────────
+
+What it covers:
+  - pydantic-settings Config class (all thresholds, secrets, timeouts)
+  - Dockerfile (backend)
+  - docker-compose.yml (postgres + api + benchmark runner)
+  - requirements.txt (pinned — see Section 4)
+  - pyproject.toml (ruff + mypy config)
+  - .env.example
+
+Boundaries:
+  - All configuration loaded from environment (never hardcoded in pipeline)
+  - Thresholds for edge features, CUSUM k/h, confidence gates all in config
+  - Allows threshold tuning without code changes (PRD Rule 12)
+
+
+====================================================================
+SECTION 2 — FRONTEND
+====================================================================
+
+Language: TypeScript 5.x
+Runtime: Vite + React 18
+Entrypoint: frontend/src/main.tsx
+
+The frontend is subdivided into 4 sub-parts.
+
+──────────────────────────────────────────────────────────────────
+F1 — API LAYER  (frontend/src/api/ + frontend/src/types/)
+──────────────────────────────────────────────────────────────────
+
+What it covers:
+  - Axios instance with JWT interceptor + token refresh
+  - Per-resource typed API functions (observations, anomalies, stations,
+    healing, energy, benchmarks)
+  - TypeScript type definitions mirroring all backend Pydantic schemas
+  - WebSocket hook (useWebSocket.ts): connect, reconnect, message queue
+
+Boundaries:
+  - No React components; pure data-fetching and typing
+  - All API functions return typed Promise<T>
+  - No direct fetch() calls anywhere else in the codebase — only via api/
+
+Debug tip:
+  Run `npm run dev` and inspect Network tab.
+  All API calls visible; confirm Authorization header on every request.
+  Test token refresh by manually expiring the JWT (shorten TTL in dev .env).
+
+──────────────────────────────────────────────────────────────────
+F2 — STATE MANAGEMENT  (frontend/src/store/ + frontend/src/hooks/)
+──────────────────────────────────────────────────────────────────
+
+What it covers:
+  - Zustand stores: liveStore (WS event buffer), filterStore (global
+    station/severity/time filters), authStore (JWT + role)
+  - React Query setup (queryClient config, stale times per endpoint)
+  - Custom hooks: useObservations, useStationHealth, useEnergyMetrics,
+    useBenchmarks
+
+Boundaries:
+  - Stores contain only derived UI state — no raw API response shapes
+  - liveStore throttles WS events to 500ms batches before triggering renders
+  - filterStore drives all REST query params globally
+
+Debug tip:
+  Install Zustand devtools middleware (dev only) to inspect store state.
+  React Query DevTools panel shows cache, stale status, and fetch timing.
+  Console.log WS message rate during burst to verify throttling works.
+
+──────────────────────────────────────────────────────────────────
+F3 — COMPONENTS & PAGES  (frontend/src/components/ + frontend/src/pages/)
+──────────────────────────────────────────────────────────────────
+
+What it covers:
+  - 8 dashboard pages: 7 evidence-centric (NetworkHealth, LiveWeather,
+    AnomalyFeed, EvidenceDetail, HealingAudit, SensorHealth,
+    EnergyDashboard) + BenchmarkResults (benchmark metrics viewer — the
+    8th page; complements panels A–G, it is not an evidence panel)
+  - All reusable components: charts, map, anomaly cards, healing rows,
+    status badges, evidence bars, health gauge, hypothesis score visual
+  - Tailwind styling throughout (no inline CSS, no CSS modules)
+
+Boundaries:
+  - Pages only: import hooks/stores + compose components
+  - Components: pure props-driven where possible; React.memo for chart components
+  - Charts (TimeSeriesChart, EnergyChart): recharts 3.10.1, v3-native only — no 2.x idioms or state hacks (tooltips: TooltipContentProps); full note in architecture.md
+  - No direct API calls in components — all data via hooks
+
+Debug tip:
+  Use React DevTools to inspect prop drilling and memo boundaries.
+  Test each page with mock data (MSW) before backend is ready.
+  Storybook optional for isolated component development.
+
+──────────────────────────────────────────────────────────────────
+F4 — BUILD & DEPLOY  (frontend/ root config files)
+──────────────────────────────────────────────────────────────────
+
+What it covers:
+  - vite.config.ts: proxy /api and /ws to backend in dev
+  - tailwind.config.ts + postcss.config.js
+  - tsconfig.json (strict mode on)
+  - nginx.conf: serves built bundle; proxies /api and /ws to backend
+  - Dockerfile (frontend): build → serve via nginx
+  - Optional: Vercel deploy (dashboard only, API on separate host)
+
+Debug tip:
+  `npm run build && npm run preview` tests production build locally.
+  Check bundle size: `npm run build -- --analyze` (vite-bundle-visualizer).
+
+
+====================================================================
+SECTION 3 — TESTING
+====================================================================
+
+Framework: pytest 8.x (backend), Vitest 2.x (frontend)
+CI: GitHub Actions (runs on every push)
+
+The testing section is subdivided to mirror the backend sub-parts
+and frontend sub-parts exactly, making it obvious which test
+file covers which production module.
+
+──────────────────────────────────────────────────────────────────
+T1 — UNIT TESTS: PHYSICS & EDGE  (tests/unit/test_physics_*.py,
+                                   tests/unit/test_edge_*.py)
+──────────────────────────────────────────────────────────────────
+
+What it covers:
+  - Every physics formula vs hand-computed reference values (Magnus/Tetens,
+    mixing ratio, conserved-moisture counterfactual, constraint checks)
+  - Every edge feature (range check, rate-of-change, MAD z-score,
+    rolling variance, freeze detection) on known input/output pairs
+  - Golden-vector test: Python edge mirror is bit-exact to C++ firmware spec
+
+Test style: parametrize over known input→output pairs.
+No DB, no async — pure function calls.
+Coverage target: 100% of physics/ and edge/ modules.
+
+Debug tip:
+  `pytest tests/unit/test_physics_*.py -v` runs in under 1 second.
+  If a physics test fails, the formula implementation is wrong — check
+  the PRD formula first before changing the test.
+
+──────────────────────────────────────────────────────────────────
+T2 — UNIT TESTS: TEMPORAL & CUSUM  (tests/unit/test_temporal_*.py)
+──────────────────────────────────────────────────────────────────
+
+What it covers:
+  - CUSUM on synthetic drift series: S+/S- trajectories, trigger timing
+  - Persistence detector on constant-value vs varying series
+  - Cross-channel coherence on known T/P/RH combinations
+  - Robust z-score (central) vs pre-computed reference values
+
+Test style: feed known time series; assert CUSUM trigger at correct index.
+No DB. CUSUM state passed as input parameter (no side effects).
+
+Debug tip:
+  Plot CUSUM trajectories in test output with matplotlib (debug mode only)
+  to visually confirm trigger timing matches PRD k/h parameters.
+
+──────────────────────────────────────────────────────────────────
+T3 — UNIT TESTS: SPATIAL & KRIGING  (tests/unit/test_spatial_*.py)
+──────────────────────────────────────────────────────────────────
+
+What it covers:
+  - Elevation/temperature lapse correction on known lat/lon/elev pairs
+  - Hypsometric pressure normalisation vs reference values
+  - Ordinary kriging weight solution on synthetic spatial fields
+    (known covariance structure → assert weights sum to 1, error < threshold)
+  - Variogram cache: test invalidation on neighbour set change
+  - Trusted-neighbour filter: trust score thresholding
+
+Test style: synthetic neighbour grids; scipy.spatial for reference.
+No DB (neighbour data passed as dict).
+
+Debug tip:
+  Kriging weight tests most likely to fail when variogram parameters change.
+  Print weight vectors on failure to diagnose ill-conditioning.
+
+──────────────────────────────────────────────────────────────────
+T4 — UNIT TESTS: HYPOTHESIS & ML  (tests/unit/test_hypothesis_*.py,
+                                    tests/unit/test_ml_*.py)
+──────────────────────────────────────────────────────────────────
+
+What it covers:
+  - Hypothesis engine W/F scoring on synthetic evidence vectors
+    (constructed cases: all-weather evidence, all-fault evidence, mixed)
+  - Confidence calibration: Platt scaling monotonicity check
+  - Fault fingerprint matching: each fingerprint class on canonical pattern
+  - ML classifier: load fixture model; assert inference returns valid label
+    and confidence on synthetic feature vectors
+  - Evidence quality layer: quality degradation when sources unavailable
+  - Regional outage signal: trigger / no-trigger at configured threshold
+  - Trusted-predictor mask: blocked channels do not appear in healing inputs
+
+Test style: tabular evidence vectors; assert decision and confidence range.
+
+Debug tip:
+  If hypothesis decision flips unexpectedly, print W/F scores and
+  evidence weights. Weights are config-driven — verify config loaded correctly.
+
+──────────────────────────────────────────────────────────────────
+T5 — UNIT TESTS: HEALING  (tests/unit/test_healing_*.py)
+──────────────────────────────────────────────────────────────────
+
+What it covers:
+  - Confidence gate: each of 5 conditions independently triggers DO_NOT_HEAL
+  - Tier cascade fallback: Tier-1 unavailable → Tier-2 called; Tier-2
+    unavailable → Tier-3 called; all unavailable → DO_NOT_HEAL
+  - Physics projection: post-healing constraint violation → healing rejected
+  - DO_NOT_HEAL path: confirmed raw value is never modified
+  - Training lineage filter: query mock returns only VALID-status rows
+
+Test style: mock neighbour/history data; assert state and trusted_value.
+Critical: assert raw_value unchanged in all DO_NOT_HEAL paths.
+
+Debug tip:
+  Most healing bugs are in confidence gate conditions — test each
+  condition to failure first, then test the happy path.
+
+──────────────────────────────────────────────────────────────────
+T6 — INTEGRATION TESTS  (tests/integration/)
+──────────────────────────────────────────────────────────────────
+
+What it covers:
+  - Full pipeline: ObservationIn → process_observation() → DB records
+    Assert: raw_observation written, qc_event written, trusted_observation written
+  - NORMAL observation (heartbeat sample): assert heartbeat row written
+    to raw_observation, no QC worker call, no qc_event row - a full-rate
+    NORMAL observation is never POSTed (retention, option (a))
+  - SUSPICIOUS → DIAGNOSE → RECONSTRUCTED: end-to-end with real DB
+  - CRITICAL priority: assert CRITICAL processed before queued SUSPICIOUS
+  - PENDING_VERIFICATION: simulate central QC unreachable; assert buffer + retry
+  - Immutability trigger: attempt UPDATE → assert EXCEPTION raised
+  - API contract: POST /observations → GET /anomalies/:id returns consistent data
+  - WebSocket: connect, submit observation, assert WS message received
+  - Periodic VALID-only sync (batch replay): assert full-resolution VALID
+    history rows are written without triggering QC or qc_event rows, and
+    that sync never rewrites rows already received (raw is immutable)
+
+Setup: docker-compose.test.yml spins up isolated postgres.
+       Fixtures populate stations + seed model artefacts.
+       Each test gets a fresh DB schema (transaction rollback or schema drop).
+
+Debug tip:
+  Run `docker compose -f docker-compose.test.yml up -d` first.
+  `pytest tests/integration/ -v --tb=short` shows DB state on failure.
+  Check qc_event.attribution is not null (missing attribution = pipeline bug).
+
+──────────────────────────────────────────────────────────────────
+T7 — API TESTS  (tests/api/)
+──────────────────────────────────────────────────────────────────
+
+What it covers:
+  - All REST endpoints: status codes, response schema, pagination
+  - Auth: valid JWT → 200; missing JWT → 401; wrong role → 403
+  - Device API key: valid key → 202; invalid key → 401
+  - Rate limiting: exceed limit → 429
+  - Schema rejection: malformed ObservationIn → 422 + error body
+  - WebSocket auth: invalid token → close with 4001
+
+Style: httpx.AsyncClient with TestClient override; no real server needed.
+       JWT and API keys generated fresh per test.
+
+Debug tip:
+  `pytest tests/api/ -v -k "test_auth"` isolates auth tests.
+  Print response.json() on unexpected failures — FastAPI's 422 body
+  always shows which field failed Pydantic validation.
+
+──────────────────────────────────────────────────────────────────
+T8 — BENCHMARK VALIDATION  (tests/benchmark/)
+──────────────────────────────────────────────────────────────────
+
+What it covers:
+  - Fault injector: each of 10 fault classes injected and recovered
+    with known label; assert classification and detection latency
+  - Metrics: calculate precision/recall/F1 on small known dataset;
+    assert values match hand-computed reference
+  - EWPR: 100-observation extreme-weather set; assert EWPR >= 0.99
+  - DO_NOT_HEAL precision: ambiguous cases must not be healed
+  - Latency: P50/P95/P99 per stage below configured thresholds
+  - Scalability smoke test: 1000-station simulation completes without
+    queue overflow or OOM
+  - Energy: AtmoSense packet count < baseline packet count for NORMAL-
+    dominated workload
+
+Note: These are validation tests, not full benchmark runs.
+Full benchmarks run via benchmark/runner.py, not pytest.
+
+Debug tip:
+  EWPR test most sensitive to hypothesis engine weight tuning.
+  If EWPR < 0.99, inspect which extreme events were classified FAULT
+  and check weather_score vs fault_score in qc_event.
+
+──────────────────────────────────────────────────────────────────
+T9 — FRONTEND UNIT TESTS  (frontend/tests/unit/)
+──────────────────────────────────────────────────────────────────
+
+Framework: Vitest 2.x + @testing-library/react 16.x
+What it covers:
+  - StatusBadge: correct colour and label for each observation state
+  - EvidenceBar: renders correct width for each evidence quality value
+  - HypothesisScore: weather vs fault bar proportions
+  - HealthGauge: score 0/40/60/80/100 → correct segment coloured
+  - HealingRow: raw/trusted/delta values rendered correctly
+  - useWebSocket hook: mock WS server; assert reconnect on close
+  - liveStore: event throttling batches; burst of 20 events → 1 render
+  - Formatters: timestamp, unit, precision formatters on edge cases
+
+Debug tip:
+  `npm run test` in frontend/ runs Vitest in watch mode.
+  `npm run test -- --coverage` shows component coverage.
+  For WS hook tests use `vitest-websocket-mock`.
+
+──────────────────────────────────────────────────────────────────
+T10 — FRONTEND INTEGRATION TESTS  (frontend/tests/integration/)
+──────────────────────────────────────────────────────────────────
+
+Framework: Vitest + MSW (Mock Service Worker) 2.x
+What it covers:
+  - AnomalyFeed: MSW returns mock QC events; assert cards rendered
+  - EvidenceDetail: MSW returns full QCEventOut; assert all 4 evidence
+    bars and hypothesis score rendered; assert HealingRow shown
+  - NetworkHealth: MSW returns network summary; assert station counts
+  - StationMap: assert markers rendered for each station in response
+  - Token refresh: MSW returns 401 then new token; assert original
+    request retried and component data loaded
+  - Filter interaction: change severity filter → assert API called
+    with updated query params
+
+Debug tip:
+  `npm run test:integration` (separate script in package.json).
+  MSW handlers defined in frontend/tests/mocks/handlers.ts.
+  If a page test fails, check MSW handler matches the actual API path.
+
+
+====================================================================
+SECTION 4 — PINNED LIBRARY MANIFEST
+====================================================================
+
+These versions are frozen. Do not upgrade mid-project.
+All specified in backend/requirements.txt and frontend/package.json.
+
+──────────────────────────────────────────────────────────────────
+BACKEND — requirements.txt
+──────────────────────────────────────────────────────────────────
+
+# ── Web framework & server ──────────────────────────────────────
+fastapi==0.115.0
+uvicorn[standard]==0.30.6
+python-multipart==0.0.9          # form parsing (auth)
+starlette==0.38.5                # pinned alongside fastapi
+
+# ── Schema validation ───────────────────────────────────────────
+pydantic==2.9.2
+pydantic-settings==2.5.2
+
+# ── Database ────────────────────────────────────────────────────
+sqlalchemy==2.0.36
+asyncpg==0.30.0                  # async PostgreSQL driver
+alembic==1.13.3
+
+# ── Auth ────────────────────────────────────────────────────────
+python-jose[cryptography]==3.3.0 # JWT encode/decode
+passlib[bcrypt]==1.7.4           # bcrypt password hashing
+bcrypt==4.2.0                    # explicit pin (passlib dependency)
+
+# ── Async & concurrency ─────────────────────────────────────────
+anyio==4.6.0                     # asyncio backend (fastapi dependency)
+
+# ── Numerics & DSP ──────────────────────────────────────────────
+numpy==1.26.4                    # physics, edge DSP, CUSUM, kriging
+scipy==1.13.1                    # spatial: variogram solve, hypsometric
+
+# ── ML ──────────────────────────────────────────────────────────
+scikit-learn==1.5.2              # Ridge, RandomForest, CalibratedClassifierCV
+lightgbm==4.5.0                  # LightGBM failure-mode classifier
+joblib==1.4.2                    # model serialisation (pkl)
+
+# ── Data & benchmarks ───────────────────────────────────────────
+pandas==2.2.3                    # benchmark result DataFrames
+pyarrow==17.0.0                  # Parquet read/write for benchmark results
+
+# ── Logging & observability ─────────────────────────────────────
+structlog==24.4.0                # structured JSON logging
+python-json-logger==2.0.7
+
+# ── Rate limiting ───────────────────────────────────────────────
+slowapi==0.1.9                   # FastAPI rate limiting (Starlette middleware)
+limits==3.13.0                   # slowapi dependency
+
+# ── Testing (dev/CI only) ───────────────────────────────────────
+pytest==8.3.3
+pytest-asyncio==0.24.0
+pytest-cov==5.0.0
+httpx==0.27.2                    # async test client for FastAPI
+Faker==30.3.0                    # realistic test data generation
+
+# ── Code quality (dev/CI only) ──────────────────────────────────
+ruff==0.6.9                      # linter + formatter
+mypy==1.11.2                     # type checking
+types-passlib==1.7.7.20240327
+
+──────────────────────────────────────────────────────────────────
+FRONTEND — package.json  (exact versions)
+──────────────────────────────────────────────────────────────────
+
+# ── Core framework ──────────────────────────────────────────────
+"react": "18.3.1"
+"react-dom": "18.3.1"
+"typescript": "5.6.2"
+
+# ── Build tool ──────────────────────────────────────────────────
+"vite": "5.4.8"
+"@vitejs/plugin-react": "4.3.2"
+
+# ── Routing ─────────────────────────────────────────────────────
+"react-router-dom": "6.27.0"
+
+# ── Data fetching & server state ────────────────────────────────
+"@tanstack/react-query": "5.59.0"
+"@tanstack/react-query-devtools": "5.59.0"   # devDependency
+"axios": "1.7.7"
+
+# ── Global client state ─────────────────────────────────────────
+"zustand": "5.0.0"
+
+# ── Styling ─────────────────────────────────────────────────────
+"tailwindcss": "3.4.13"
+"autoprefixer": "10.4.20"
+"postcss": "8.4.47"
+
+# ── Charts ──────────────────────────────────────────────────────
+"recharts": "3.10.1"
+
+# ── Map ─────────────────────────────────────────────────────────
+"react-leaflet": "4.2.1"
+"leaflet": "1.9.4"
+"@types/leaflet": "1.9.14"
+
+# ── Virtualised lists (anomaly feed) ────────────────────────────
+"@tanstack/react-virtual": "3.10.6"
+
+# ── Icons ───────────────────────────────────────────────────────
+"lucide-react": "0.454.0"
+
+# ── Testing ─────────────────────────────────────────────────────
+"vitest": "2.1.2"
+"@testing-library/react": "16.0.1"
+"@testing-library/user-event": "14.5.2"
+"@testing-library/jest-dom": "6.6.0"
+"msw": "2.4.9"                   # Mock Service Worker for API mocking
+"vitest-websocket-mock": "0.4.0" # WS mock for useWebSocket tests
+"jsdom": "25.0.1"                # DOM environment for Vitest
+
+# ── Type stubs ──────────────────────────────────────────────────
+"@types/react": "18.3.11"
+"@types/react-dom": "18.3.1"
+"@types/leaflet": "1.9.14"
+
+# ── Code quality ────────────────────────────────────────────────
+"eslint": "9.39.5"
+"@typescript-eslint/eslint-plugin": "8.10.0"
+"@typescript-eslint/parser": "8.10.0"
+"eslint-plugin-react-hooks": "5.1.0"
+
+──────────────────────────────────────────────────────────────────
+C++ EDGE FIRMWARE — platformio.ini  (lib_deps)
+──────────────────────────────────────────────────────────────────
+
+platform = espressif32 @ 6.9.0
+framework = arduino
+board = az-delivery-devkit-v4        # ESP32 DevKit (adjust per hardware)
+
+lib_deps =
+  bblanchon/ArduinoJson @ 7.2.1      # JSON packet serialisation
+  Unity @ 2.6.0                      # C unit test framework (edge tests)
+
+# Note: all edge QC (fixed_point_qc.cpp, ring_buffer.cpp) is custom —
+# no external DSP library. This keeps the firmware auditable and
+# bit-exact to the Python mirror (T1 golden-vector tests).
+
+
+====================================================================
+SECTION 5 — CI PIPELINE OVERVIEW
+====================================================================
+
+.github/workflows/ci.yml  (runs on every push to any branch)
+
+Job 1: lint
+  - ruff check backend/
+  - mypy backend/app backend/pipeline
+  - eslint frontend/src
+
+Job 2: backend-tests  (needs: lint)
+  - Spin up postgres:16-alpine via services:
+  - Run: pytest tests/unit/ tests/api/ tests/integration/ tests/benchmark/
+         --cov=backend --cov-report=xml
+  - Assert coverage >= 80% on pipeline/ modules
+
+Job 3: frontend-tests  (needs: lint)
+  - npm ci
+  - npm run test -- --coverage
+  - Assert zero test failures
+
+Job 4: integration-smoke  (needs: backend-tests, frontend-tests)
+  - docker compose -f docker-compose.test.yml up --build --abort-on-container-exit
+  - Run: pytest tests/integration/ --tb=short
+  - Tear down containers
+
+.github/workflows/benchmark.yml  (manual trigger only)
+  - Runs benchmark/runner.py --config benchmark/configs/full.yaml
+  - Uploads Parquet results as workflow artefacts
+  - Does NOT block merges (benchmark is slow; run before final presentation)
+
+
+====================================================================
+SECTION 6 — ENVIRONMENT VARIABLES REFERENCE  (.env.example)
+====================================================================
+
+# ── Database ─────────────────────────────────────────────────────
+DATABASE_URL=postgresql+asyncpg://atmosense:password@postgres:5432/atmosense
+TEST_DATABASE_URL=postgresql+asyncpg://atmosense:password@postgres_test:5432/atmosense_test
+
+# ── Auth ─────────────────────────────────────────────────────────
+JWT_SECRET_KEY=<generate with: python -c "import secrets; print(secrets.token_hex(32))">
+JWT_ALGORITHM=HS256
+ACCESS_TOKEN_TTL_MINUTES=15
+REFRESH_TOKEN_TTL_DAYS=7
+
+# ── Workers ──────────────────────────────────────────────────────
+WORKERS_COUNT=2
+CRITICAL_QUEUE_MAXSIZE=500
+SUSPICIOUS_QUEUE_MAXSIZE=2000
+
+# ── Pipeline thresholds (all configurable — never hardcode) ──────
+EDGE_TEMP_MIN=-80.0
+EDGE_TEMP_MAX=60.0
+EDGE_PRESSURE_MIN=300.0
+EDGE_PRESSURE_MAX=1100.0
+EDGE_RH_MIN=0.0
+EDGE_RH_MAX=100.0
+CUSUM_K=0.5                   # CUSUM reference/slack
+CUSUM_H=5.0                   # CUSUM decision threshold
+CONFIDENCE_GATE_MIN=0.70      # minimum fault confidence to allow healing
+REGIONAL_OUTAGE_THRESHOLD=0.4 # fraction of region OFFLINE to trigger signal
+VARIOGRAM_REFRESH_INTERVAL_S=3600
+OUTAGE_MONITOR_INTERVAL_S=30
+HEALTH_UPDATER_INTERVAL_S=300
+
+# ── Energy baseline ──────────────────────────────────────────────
+ENERGY_BASELINE_PACKET_BYTES=512    # fixed-rate baseline packet size
+ENERGY_BASELINE_INTERVAL_S=60       # fixed-rate baseline interval
+
+# ── Logging ──────────────────────────────────────────────────────
+ATMOSENSE_LOG_LEVEL=INFO            # DEBUG for pipeline evidence vectors
+LOG_FORMAT=json                     # json | pretty
+
+# ── Rate limiting ────────────────────────────────────────────────
+RATE_LIMIT_DEVICE=100/minute        # per ESP32 device
+RATE_LIMIT_USER=300/minute          # per authenticated user IP
+
+# ── WebSocket ────────────────────────────────────────────────────
+WS_MAX_CONNECTIONS_PER_IP=10
+WS_HEARTBEAT_INTERVAL_S=30
+
+
+====================================================================
+END OF AtmoSense AI — CODING DIVISION & PINNED LIBRARY MANIFEST
+====================================================================

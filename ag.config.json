@@ -1,0 +1,41 @@
+{
+  "name": "atmosense-ai",
+  "version": "1.0.0",
+  "description": "AtmoSense AI — AI/ML-Based Intelligent Anomaly Detection for Automatic Weather Stations (SIH26073)",
+  "workspace": {
+    "apps": [
+      "apps/backend",
+      "apps/frontend",
+      "apps/edge"
+    ],
+    "packages": [
+      "packages/pipeline",
+      "packages/shared-types"
+    ]
+  },
+  "specifications": {
+    "source_of_truth": ".specifications/",
+    "prd": ".specifications/PRD.txt",
+    "architecture": ".specifications/architecture.md",
+    "coding_division": ".specifications/coding_division.txt",
+    "tech_stack": ".specifications/tech_stack.md"
+  },
+  "services": {
+    "backend": {
+      "path": "apps/backend",
+      "entrypoint": "apps/backend/app/main.py",
+      "language": "python",
+      "python_version": "3.12"
+    },
+    "frontend": {
+      "path": "apps/frontend",
+      "entrypoint": "apps/frontend/src/main.tsx",
+      "framework": "vite-react-ts"
+    },
+    "edge": {
+      "path": "apps/edge",
+      "entrypoint": "apps/edge/src/main.cpp",
+      "framework": "platformio"
+    }
+  }
+}

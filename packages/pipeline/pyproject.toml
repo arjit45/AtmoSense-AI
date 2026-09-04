@@ -1,0 +1,15 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "atmosense-pipeline"
+version = "1.0.0"
+description = "AtmoSense AI Core QC Intelligence Pipeline Package"
+dependencies = [
+    "numpy==1.26.4",
+    "scipy==1.13.1",
+    "scikit-learn==1.5.2",
+    "lightgbm==4.5.0",
+    "pydantic==2.9.2"
+]
