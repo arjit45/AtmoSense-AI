@@ -5,8 +5,15 @@
  * independent (each has its own buffer).
  */
 #include <unity.h>
+
+/* PlatformIO test builds replace src/main.cpp with the Unity runner, but the
+ * Arduino core still references setup()/loop() — provide stubs so the test
+ * binary links (the real sketch's setup/loop are not compiled in test mode). */
+void setup() {}
+void loop() {}
 #include "../src/fixed_point_qc.h"
 #include "../src/ring_buffer.h"
+#include "../src/edge_gate.h"
 
 /* ── Helpers ────────────────────────────────────────────────────────── */
 
@@ -83,7 +90,24 @@ void test_golden_spike_critical(void) {
     TEST_ASSERT_EQUAL(EDGE_CRITICAL, s);
 }
 
+
+/* ── Golden Vector 6: process_edge_gate wrapper wiring ─────────────── */
+
+void test_process_edge_gate_wrapper(void) {
+    /* Warm up the wrapper's static ring buffers with varied, in-range
+     * readings (no freeze, no spike, no ROC violation). */
+    EdgeTelemetry t = make_normal();
+    for (int i = 0; i < 8; i++) {
+        t.temp_fp = (int32_t)(250 + (i % 2) * 2 - (i % 3)); /* 250/252/249 pattern */
+        TEST_ASSERT_EQUAL(EDGE_NORMAL, process_edge_gate(t));
+    }
+    /* Hard range violation short-circuits to CRITICAL regardless of history. */
+    t.temp_fp = 700;   /* 70.0 °C — above TEMP_MAX_FP (600) */
+    TEST_ASSERT_EQUAL(EDGE_CRITICAL, process_edge_gate(t));
+}
+
 /* ── Runner ──────────────────────────────────────────────────────────── */
+
 
 int main(int argc, char **argv) {
     UNITY_BEGIN();
@@ -92,5 +116,6 @@ int main(int argc, char **argv) {
     RUN_TEST(test_golden_freeze);
     RUN_TEST(test_golden_spike_suspicious);
     RUN_TEST(test_golden_spike_critical);
+    RUN_TEST(test_process_edge_gate_wrapper);
     return UNITY_END();
 }
