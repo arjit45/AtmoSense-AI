@@ -33,7 +33,10 @@ docker compose up -d
 # 2. Run Backend unit & integration tests
 pytest
 
-# 3. Start Frontend Dashboard
+# 3. Lint (exact same commands as CI's `lint` job — ruff + mypy strict)
+.venv/Scripts/python.exe scripts/lint.py   # or `python scripts/lint.py` if your venv is active
+
+# 4. Start Frontend Dashboard
 cd frontend
 npm install
 npm run dev

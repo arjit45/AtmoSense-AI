@@ -1,7 +1,9 @@
 """Pydantic schemas for observations."""
 from datetime import datetime
 from typing import Optional
+
 from pydantic import BaseModel
+
 
 class ObservationIn(BaseModel):
     station_id: str

@@ -1,6 +1,7 @@
 """Evidence quality scoring (quality_p, quality_t, quality_s, quality_d, quality_h)."""
 from pydantic import BaseModel
 
+
 class EvidenceQualityVector(BaseModel):
     quality_p: float = 1.0
     quality_t: float = 1.0

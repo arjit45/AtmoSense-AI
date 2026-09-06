@@ -1,16 +1,47 @@
 """SQLAlchemy model for sensor_health table."""
-from sqlalchemy import Column, BigInteger, String, Float, DateTime, JSON, func
+
+from datetime import datetime
+from typing import Optional
+
+from sqlalchemy import (
+    DateTime,
+    Float,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    func,
+)
+from sqlalchemy.orm import Mapped, mapped_column
+
 from app.models.raw_observation import Base
+
 
 class SensorHealth(Base):
     __tablename__ = "sensor_health"
 
-    id = Column(BigInteger, primary_key=True, autoincrement=True)
-    station_id = Column(String(64), nullable=False, index=True)
-    channel = Column(String(16), nullable=False)
-    health_score = Column(Float, nullable=False)
-    cusum_s_plus = Column(Float, default=0.0)
-    cusum_s_minus = Column(Float, default=0.0)
-    risk_signals = Column(JSON, nullable=True)
-    recommendation = Column(String(256), nullable=True)
-    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    station_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("station.station_id"), nullable=False, index=True
+    )
+    timestamp: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
+    health_score: Mapped[float] = mapped_column(Float, nullable=False)  # 0.00 to 100.00
+    cusum_sp: Mapped[float | None] = mapped_column(Float, default=0.0)
+    cusum_sm: Mapped[float | None] = mapped_column(Float, default=0.0)
+    anomaly_burden: Mapped[float | None] = mapped_column(
+        Float, nullable=True
+    )  # rolling anomaly fraction
+    reconstruction_freq: Mapped[float | None] = mapped_column(
+        Float, nullable=True
+    )  # rolling reconstruction fraction
+    spatial_residual: Mapped[float | None] = mapped_column(Float, nullable=True)
+    maintenance_status: Mapped[str] = mapped_column(
+        String(32), default="HEALTHY"
+    )  # HEALTHY / MONITOR / WARNING / MAINTENANCE_REQUIRED / FAILED
+    maintenance_reason: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+    __table_args__ = (Index("ix_sensor_health_station_id_timestamp", "station_id", "timestamp"),)

@@ -12,9 +12,10 @@
 *.pub
 *.crt
 *.hash
-*api_key*
-*token*
+*.api_key
+*.token
 device_secrets/
+secrets/
 
 # ── Python Compilation, Linting & Testing Caching ──
 __pycache__/
@@ -53,6 +54,11 @@ yarn-error.log*
 compile_commands.json
 
 # ── Persisted ML Binaries (Strict Coding Division Rule) ──
+*.pkl
+*.joblib
+*.lgbm
+apps/backend/models/*.pkl
+apps/backend/models/*.lgbm
 backend/models/*.pkl
 backend/models/*.lgbm
 models/*.pkl
@@ -68,3 +74,9 @@ alembic.log
 .idea/
 .DS_Store
 Thumbs.db
+scratch/
+benchmark/results/
+
+
+# Freebuff-managed isolated worktrees
+.freebuff/

@@ -1,6 +1,8 @@
 """Benchmark runner orchestrator writing Parquet results."""
 import os
+
 import pandas as pd
+
 
 def run_full_benchmark(config_path: str):
     print(f"Running benchmark with config: {config_path}")
