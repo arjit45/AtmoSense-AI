@@ -1,9 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
 import { fetchEnergyMetrics } from '../api/energy';
 
-export function useEnergyMetrics() {
+export function useEnergyMetrics(stationId?: string) {
   return useQuery({
-    queryKey: ['energy'],
-    queryFn: fetchEnergyMetrics,
+    queryKey: ['energyMetrics', stationId],
+    queryFn: () => fetchEnergyMetrics(stationId),
+    refetchInterval: 10000,
   });
 }

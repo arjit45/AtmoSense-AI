@@ -1,12 +1,9 @@
 import { apiClient } from './client';
-import { BenchmarkResult } from '../types/benchmark';
+import { BenchmarkMetrics } from '../types/benchmark';
 
-export async function fetchBenchmarkResults(): Promise<BenchmarkResult[]> {
-  const response = await apiClient.get<BenchmarkResult[]>('/benchmarks/');
-  return response.data;
-}
-
-export async function triggerBenchmark(): Promise<{ status: string }> {
-  const response = await apiClient.post<{ status: string }>('/benchmarks/trigger');
+export async function runSyntheticBenchmark(num_samples: number = 50): Promise<BenchmarkMetrics> {
+  const response = await apiClient.post<BenchmarkMetrics>('/benchmarks/run', null, {
+    params: { num_samples },
+  });
   return response.data;
 }

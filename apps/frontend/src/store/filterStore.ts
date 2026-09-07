@@ -1,15 +1,21 @@
 import { create } from 'zustand';
 
 interface FilterState {
-  selectedStation: string | null;
+  stationId: string | null;
+  stateFilter: string | null;
   severityFilter: string | null;
-  setSelectedStation: (stationId: string | null) => void;
+  setStationId: (id: string | null) => void;
+  setStateFilter: (state: string | null) => void;
   setSeverityFilter: (severity: string | null) => void;
+  resetFilters: () => void;
 }
 
 export const useFilterStore = create<FilterState>((set) => ({
-  selectedStation: null,
+  stationId: null,
+  stateFilter: null,
   severityFilter: null,
-  setSelectedStation: (stationId) => set({ selectedStation: stationId }),
-  setSeverityFilter: (severity) => set({ severityFilter: severity }),
+  setStationId: (id) => set({ stationId: id }),
+  setStateFilter: (stateFilter) => set({ stateFilter }),
+  setSeverityFilter: (severityFilter) => set({ severityFilter }),
+  resetFilters: () => set({ stationId: null, stateFilter: null, severityFilter: null }),
 }));

@@ -1,9 +1,8 @@
-import { useQuery } from '@tanstack/react-query';
-import { fetchBenchmarkResults } from '../api/benchmarks';
+import { useMutation } from '@tanstack/react-query';
+import { runSyntheticBenchmark } from '../api/benchmarks';
 
-export function useBenchmarks() {
-  return useQuery({
-    queryKey: ['benchmarks'],
-    queryFn: fetchBenchmarkResults,
+export function useRunBenchmark() {
+  return useMutation({
+    mutationFn: (numSamples: number = 50) => runSyntheticBenchmark(numSamples),
   });
 }

@@ -1,21 +1,58 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useLiveStore } from '../store/liveStore';
 
 export function useWebSocket(url: string = 'ws://localhost:8000/ws/live') {
   const addEvent = useLiveStore((state) => state.addEvent);
+  const setWsConnected = useLiveStore((state) => state.setWsConnected);
+  const socketRef = useRef<WebSocket | null>(null);
 
   useEffect(() => {
-    const ws = new WebSocket(url);
-    ws.onmessage = (event) => {
+    let reconnectTimeout: ReturnType<typeof setTimeout>;
+
+    function connect() {
       try {
-        const data = JSON.parse(event.data);
-        if (data && data.station_id) {
-          addEvent(data);
-        }
-      } catch (err) {
-        console.error('WS Parse Error', err);
+        const ws = new WebSocket(url);
+        socketRef.current = ws;
+
+        ws.onopen = () => {
+          setWsConnected(true);
+        };
+
+        ws.onmessage = (messageEvent) => {
+          try {
+            const data = JSON.parse(messageEvent.data);
+            if (data && (data.station_id || data.id)) {
+              addEvent(data);
+            }
+          } catch (err) {
+            console.error('[WebSocket] JSON parse error:', err);
+          }
+        };
+
+        ws.onerror = (error) => {
+          console.warn('[WebSocket] Connection error:', error);
+          setWsConnected(false);
+        };
+
+        ws.onclose = () => {
+          setWsConnected(false);
+          reconnectTimeout = setTimeout(() => {
+            connect();
+          }, 3000);
+        };
+      } catch (e) {
+        setWsConnected(false);
+        reconnectTimeout = setTimeout(connect, 3000);
+      }
+    }
+
+    connect();
+
+    return () => {
+      clearTimeout(reconnectTimeout);
+      if (socketRef.current) {
+        socketRef.current.close();
       }
     };
-    return () => ws.close();
-  }, [url, addEvent]);
+  }, [url, addEvent, setWsConnected]);
 }
