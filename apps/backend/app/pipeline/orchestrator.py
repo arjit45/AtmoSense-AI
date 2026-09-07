@@ -159,6 +159,8 @@ async def process_observation(obs: Dict[str, Any], db: AsyncSession) -> Pipeline
     )
 
     # 6. Persist QC evidence and results to database
+    #    All three writes are flushed (IDs assigned) but committed ONCE —
+    #    three separate commits per observation dominated end-to-end latency.
     qc_event = await write_qc_event(db, result, raw_obs_id)
     await write_trusted_observation(
         db,
@@ -183,6 +185,7 @@ async def process_observation(obs: Dict[str, Any], db: AsyncSession) -> Pipeline
         maintenance_status=health_status,
         maintenance_reason=hypothesis.primary_root_cause if hypothesis.state != "VALID" else None,
     )
+    await db.commit()
 
     # 7. Broadcast live OBSERVATION_PROCESSED event over WebSocket
     broadcast_payload = {

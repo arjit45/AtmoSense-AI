@@ -35,7 +35,7 @@ from app.models import sensor_health, station, model_version, device_token, user
 from app.benchmark.evaluator import evaluate_benchmark_accuracy
 
 
-async def run(num_samples: int, save: bool) -> None:
+async def run(num_samples: int, save: bool, seed: int = 42) -> None:
     engine = create_async_engine("sqlite+aiosqlite:///:memory:", echo=False)
 
     # Create all tables in-memory
@@ -50,7 +50,7 @@ async def run(num_samples: int, save: bool) -> None:
     print(f"{'='*60}\n")
 
     async with Session() as db:
-        report = await evaluate_benchmark_accuracy(db, num_samples=num_samples, save_report=save)
+        report = await evaluate_benchmark_accuracy(db, num_samples=num_samples, save_report=save, seed=seed)
 
     # Pretty print summary
     print(f"  F1 Score          : {report['f1_score']:.4f}  "
@@ -85,8 +85,10 @@ def main() -> None:
                         help="Number of synthetic observations to evaluate (default: 100)")
     parser.add_argument("--no-save", action="store_true",
                         help="Skip saving the JSON report to disk")
+    parser.add_argument("--seed", type=int, default=42,
+                        help="Stream seed (use a held-out seed to verify generalisation)")
     args = parser.parse_args()
-    asyncio.run(run(args.samples, save=not args.no_save))
+    asyncio.run(run(args.samples, save=not args.no_save, seed=args.seed))
 
 
 if __name__ == "__main__":

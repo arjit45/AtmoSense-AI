@@ -25,6 +25,15 @@ _LOAD_ATTEMPTED = False
 _LABELS = ["SPIKE", "FREEZE", "DRIFT", "NOISE", "STEP_SHIFT", "NORMAL"]
 
 
+def warm_up() -> None:
+    """Eagerly load the ML model (and its sklearn/joblib dependency chain).
+
+    Call at application startup so the multi-second first-import cost is paid
+    during boot, not inside the first observation's latency budget.
+    """
+    _load_model()
+
+
 def _load_model() -> Any:
     """Lazy-load the serialized classifier. Logs warning if unavailable."""
     global _MODEL, _LOAD_ATTEMPTED

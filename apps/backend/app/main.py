@@ -50,6 +50,13 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             "with a strong secret key (>32 chars) in production!"
         )
 
+    # Warm up the ML failure-mode classifier BEFORE serving traffic: the
+    # sklearn/joblib import chain costs seconds and must not land inside the
+    # first observation's latency budget (P99 spike otherwise).
+    from app.pipeline.hypothesis.ml_classifier import warm_up
+
+    warm_up()
+
     logger.info(
         f"Initializing {settings.WORKERS_COUNT} QC workers and 1 Variogram worker "
         f"(broker={settings.MESSAGE_BROKER})..."

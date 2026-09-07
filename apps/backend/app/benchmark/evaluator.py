@@ -40,9 +40,13 @@ def save_benchmark_report(report: Dict[str, Any]) -> str:
 
 
 async def evaluate_benchmark_accuracy(
-    db: AsyncSession, num_samples: int = 100, save_report: bool = True
+    db: AsyncSession, num_samples: int = 100, save_report: bool = True, seed: int = 42
 ) -> Dict[str, Any]:
-    """Evaluates pipeline accuracy & latency metrics against synthetic benchmark stream."""
+    """Evaluates pipeline accuracy & latency metrics against synthetic benchmark stream.
+
+    The `seed` parameter allows evaluating against a held-out stream (seed not
+    used for threshold tuning or ML training) to verify generalisation.
+    """
     from sqlalchemy import select
 
     from app.models.station import Station
@@ -97,7 +101,13 @@ async def evaluate_benchmark_accuracy(
             }
             await store_raw_observation(db, n_obs)
 
-    stream = generate_synthetic_benchmark_stream(num_samples=num_samples)
+    # Warm up the ML classifier BEFORE the timed loop: the sklearn/joblib
+    # import chain costs seconds and would otherwise poison P99 latency.
+    from app.pipeline.hypothesis.ml_classifier import warm_up
+
+    warm_up()
+
+    stream = generate_synthetic_benchmark_stream(num_samples=num_samples, seed=seed)
 
     tp = 0  # True Positives: Fault detected correctly
     fp = 0  # False Positives: Normal/Weather flagged as Fault

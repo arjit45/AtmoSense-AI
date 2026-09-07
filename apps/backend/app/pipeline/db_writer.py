@@ -82,8 +82,7 @@ async def write_qc_event(db: AsyncSession, result: PipelineResult, raw_obs_id: i
     )
 
     db.add(event)
-    await db.commit()
-    await db.refresh(event)
+    await db.flush()
     return event
 
 
@@ -119,8 +118,7 @@ async def write_trusted_observation(
     )
 
     db.add(trusted_obs)
-    await db.commit()
-    await db.refresh(trusted_obs)
+    await db.flush()
     return trusted_obs
 
 
@@ -150,8 +148,7 @@ async def upsert_sensor_health(
         existing.cusum_sm = float(cusum_sm)
         existing.maintenance_status = maintenance_status
         existing.maintenance_reason = maintenance_reason
-        await db.commit()
-        await db.refresh(existing)
+        await db.flush()
         return existing
     else:
         health = SensorHealth(
@@ -167,6 +164,5 @@ async def upsert_sensor_health(
             maintenance_reason=maintenance_reason,
         )
         db.add(health)
-        await db.commit()
-        await db.refresh(health)
+        await db.flush()
         return health
