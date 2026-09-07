@@ -49,6 +49,10 @@ def compute_counterfactual_attribution(
     temp_loo.persistence_score = 0.0
     temp_loo.cusum_sp = 0.0
     temp_loo.cusum_sm = 0.0
+    temp_loo.z_score = 0.0
+    temp_loo.change_point_detected = False
+    temp_loo.change_point_magnitude = 0.0
+    temp_loo.cross_channel_coherence = 1.0
     _, f_temp = calculate_evidence_scores(
         physics, temp_loo, spatial, behaviour, regional_outage_bias
     )

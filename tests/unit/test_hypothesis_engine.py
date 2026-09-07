@@ -245,6 +245,127 @@ class TestHypothesisEngineIsolatedStation:
 
 
 # ─────────────────────────────────────────────────────────────
+# Spatially-gated z-score / incoherence / change-point fault terms
+# (benchmark recall fix: early FREEZE/DRIFT/STEP samples must not be
+#  preserved as VALID, while corroborated extreme weather stays VALID)
+# ─────────────────────────────────────────────────────────────
+
+class TestSpatiallyGatedFaultTerms:
+    """Tests for the z-score, cross-channel incoherence and change-point fault terms."""
+
+    def test_early_freeze_small_residual_is_not_preserved(self):
+        """Regression: first freeze sample (mild z, small spatial residual, no
+        persistence/CUSUM yet) must be detected, not PRESERVEd as VALID.
+        spatial_score ≈ 0.42 reflects the realistic kriging score for a ~1.6°C
+        residual against a ±0.4°C neighbour cluster (std floor 0.5)."""
+        p, t, sp, b = make_evidence(
+            physics_valid=True,
+            z_score=3.5,
+            cross_channel=0.35,      # T stuck while P/RH move
+            persistence=0.2,          # only 1 repeated reading so far
+            cusum_sp=0.0, cusum_sm=0.0,
+            spatial_score=0.42,       # residual ~1.6°C vs ±0.4°C neighbours
+            neighbour_count=2,
+        )
+        dec = evaluate_hypothesis(p, t, sp, b)
+        assert dec.state in ("FAULT", "SUSPECT"), (
+            f"Early freeze missed: state={dec.state}, W={dec.weather_score}, F={dec.fault_score}"
+        )
+
+    def test_early_drift_small_residual_is_not_preserved(self):
+        """Regression: first drift step (z≈3.2, no CUSUM accumulation yet) detected."""
+        p, t, sp, b = make_evidence(
+            physics_valid=True,
+            z_score=3.2,
+            cross_channel=0.35,
+            persistence=0.0,
+            cusum_sp=1.5, cusum_sm=0.0,
+            spatial_score=0.50,
+            neighbour_count=2,
+        )
+        dec = evaluate_hypothesis(p, t, sp, b)
+        assert dec.state in ("FAULT", "SUSPECT")
+
+    def test_extreme_weather_with_spatial_agreement_stays_preserved(self):
+        """EWPR guard: a −8°C cold front with strong spatial corroboration and
+        coherent cross-channel movement must remain PRESERVE/VALID even though
+        |z| is large — the z-term must be spatially gated."""
+        p, t, sp, b = make_evidence(
+            physics_valid=True,
+            z_score=8.0,              # large genuine deviation
+            cross_channel=0.95,       # T, P, RH move together → coherent
+            persistence=0.0,
+            cusum_sp=0.0, cusum_sm=0.0,
+            spatial_score=0.95,       # neighbours observe the same front
+            neighbour_count=3,
+        )
+        dec = evaluate_hypothesis(p, t, sp, b)
+        assert dec.decision == "PRESERVE"
+        assert dec.state == "VALID"
+
+    def test_z_term_spatially_damped_when_corroborated(self):
+        """With spatial corroboration the z-fault contribution must be damped,
+        keeping F below W for a corroborated genuine deviation."""
+        from app.pipeline.hypothesis.scoring import calculate_evidence_scores
+
+        p, t, sp, b = make_evidence(
+            physics_valid=True, z_score=6.0, cross_channel=0.9,
+            spatial_score=0.9, neighbour_count=3,
+        )
+        _, f_corroborated = calculate_evidence_scores(p, t, sp, b)
+
+        p2, t2, sp2, b2 = make_evidence(
+            physics_valid=True, z_score=6.0, cross_channel=0.9,
+            spatial_score=0.3, neighbour_count=3,
+        )
+        _, f_disagreed = calculate_evidence_scores(p2, t2, sp2, b2)
+
+        assert f_disagreed > f_corroborated, (
+            "z-term must be damped under spatial corroboration"
+        )
+
+    def test_change_point_contributes_to_fault_score(self):
+        """A detected 5°C level shift adds fault evidence when spatially unsupported."""
+        from app.pipeline.hypothesis.scoring import calculate_evidence_scores
+
+        physics, temporal, spatial, behaviour = make_evidence(
+            physics_valid=True, z_score=1.0, cross_channel=0.9,
+            spatial_score=0.3, neighbour_count=3,
+        )
+        _, f_base = calculate_evidence_scores(physics, temporal, spatial, behaviour)
+
+        temporal.change_point_detected = True
+        temporal.change_point_magnitude = 5.0
+        _, f_cp = calculate_evidence_scores(physics, temporal, spatial, behaviour)
+
+        assert f_cp > f_base
+
+    def test_coherence_fault_term_requires_deviating_channel(self):
+        """Low coherence alone (no z deviation, no change point) adds no fault evidence."""
+        from app.pipeline.hypothesis.scoring import calculate_evidence_scores
+
+        physics, temporal, spatial, behaviour = make_evidence(
+            physics_valid=True, z_score=0.5, cross_channel=0.25,
+            spatial_score=0.9, neighbour_count=3,
+        )
+        _, f = calculate_evidence_scores(physics, temporal, spatial, behaviour)
+        # Only baseline spatial/behaviour terms — no coherence contribution
+        assert f <= 0.2
+
+    def test_fault_score_stays_within_unit_interval(self):
+        """All fault terms combined must never push F above 1.0."""
+        p, t, sp, b = make_evidence(
+            physics_valid=True,
+            z_score=12.0, cross_channel=0.1,
+            persistence=1.0, cusum_sp=9.0,
+            noise_score=1.0,
+            spatial_score=0.0, neighbour_count=5,
+        )
+        dec = evaluate_hypothesis(p, t, sp, b)
+        assert 0.0 <= dec.fault_score <= 1.0
+
+
+# ─────────────────────────────────────────────────────────────
 # Output schema validation
 # ─────────────────────────────────────────────────────────────
 

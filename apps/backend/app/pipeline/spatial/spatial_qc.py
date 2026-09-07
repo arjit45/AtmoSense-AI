@@ -12,6 +12,7 @@ from typing import Any, Dict
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import settings
 from app.models.station import Station
 from app.pipeline.results import SpatialEvidence
 from app.pipeline.spatial.elevation_correction import (
@@ -125,7 +126,9 @@ async def spatial_qc(obs: Dict[str, Any], db: AsyncSession) -> SpatialEvidence:
 
     # 4. Calculate spatial residual & score using Gaussian confidence decay
     residual = abs(temp_c - estimate)
-    std_dev = max(1.0, variance**0.5)
+    # Std-dev floor is configurable: a tight neighbour cluster must not mask a
+    # real disagreement (see SPATIAL_STD_DEV_FLOOR in config).
+    std_dev = max(settings.SPATIAL_STD_DEV_FLOOR, variance**0.5)
 
     # Z-score of spatial residual relative to kriging std dev
     z_spatial = residual / std_dev

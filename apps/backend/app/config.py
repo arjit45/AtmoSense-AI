@@ -79,10 +79,35 @@ class Settings(BaseSettings):
     CONFIDENCE_GATE_MIN: float = 0.70
     REGIONAL_OUTAGE_THRESHOLD: float = 0.4
 
+    # ── Hypothesis Engine Fault Scoring (PRD §13 evidence weights) ────────────
+    # Z-score fault term: ramps in above FAULT_Z_ONSET, saturates at +FAULT_Z_SPAN
+    FAULT_Z_ONSET: float = 3.0
+    FAULT_Z_SPAN: float = 3.0
+    # Evidence weight for the z-score fault term (spatially gated, see scoring.py)
+    FAULT_WEIGHT_Z: float = 0.30
+    # Cross-channel incoherence fault weight (uncoupled single-channel jump)
+    FAULT_WEIGHT_COHERENCE: float = 0.15
+    # Change-point fault weight (sudden level shift on the temporal window)
+    FAULT_WEIGHT_CHANGE_POINT: float = 0.15
+    # Existing fault evidence weights (renormalised so total stays ≤ 1.0)
+    FAULT_WEIGHT_PHYSICS: float = 0.30
+    FAULT_WEIGHT_TEMPORAL: float = 0.30
+    FAULT_WEIGHT_SPATIAL: float = 0.15
+    FAULT_WEIGHT_BEHAVIOUR: float = 0.10
+    # Spatial gating: z/coherence/change-point fault terms are damped to this
+    # fraction when neighbours corroborate the reading (spatial_score ≥ 0.7),
+    # protecting genuine extreme weather from false alarms (EWPR).
+    SPATIAL_GATED_FAULT_DAMPING: float = 0.25
+    SPATIAL_CORROBORATION_THRESHOLD: float = 0.70
+
     # ── Spatial Engine ────────────────────────────────────────────────────────
     SPATIAL_TEMPORAL_ALIGN_WINDOW_S: int = 900  # ±15 min neighbour alignment
     SPATIAL_MAX_NEIGHBOURS: int = 8
     VARIOGRAM_REFRESH_INTERVAL_S: int = 3600
+    # Floor for the kriging std-dev used in spatial scoring. A tight neighbour
+    # cluster (sub-0.5°C micro-variability) must not inflate disagreement scores:
+    # a 1.5°C residual against ±0.4°C neighbours is ~4σ, not 1.5σ.
+    SPATIAL_STD_DEV_FLOOR: float = 0.5
 
     # ── Background Worker Intervals ───────────────────────────────────────────
     OUTAGE_MONITOR_INTERVAL_S: int = 30
