@@ -104,36 +104,36 @@ export default function NetworkHealth() {
     return { total, healthy, warning, faulty, unresolved, maintenanceRequired };
   }, [stations, anomalies]);
 
-  // Compute station health metrics from station health list
-  const stationHealthMap = useMemo(() => {
-    const map: Record<string, { healthScore: number; cusumSp: number; maintenanceStatus: string }> = {};
-    stationHealthList.forEach((sh) => {
-      if (sh.station_id) {
-        map[sh.station_id] = {
-          healthScore: sh.health_score ?? 100,
-          cusumSp: sh.cusum_sp ?? 0,
-          maintenanceStatus: sh.maintenance_status ?? 'HEALTHY',
-        };
-      }
-    });
-    return map;
-  }, [stationHealthList]);
-
-  const filteredStations = stations.filter((s) => {
-    if (statusFilter !== 'all' && s.status.toLowerCase() !== statusFilter.toLowerCase()) return false;
-    if (searchQuery) {
-      const q = searchQuery.toLowerCase();
-      return (
-        s.station_id.toLowerCase().includes(q) ||
-        (s.name || '').toLowerCase().includes(q)
-      );
-    }
-    return true;
-  });
-
-  const selectedStationObj = stations.find((s) => s.station_id === selectedStationId) || stations[0];
-
-  // Get the selected station's health data for live telemetry display
+  // Compute station health metrics from station health list
+  const stationHealthMap = useMemo(() => {
+    const map: Record<string, { healthScore: number; cusumSp: number; maintenanceStatus: string }> = {};
+    stationHealthList.forEach((sh) => {
+      if (sh.station_id) {
+        map[sh.station_id] = {
+          healthScore: sh.health_score ?? 100,
+          cusumSp: sh.cusum_sp ?? 0,
+          maintenanceStatus: sh.maintenance_status ?? 'HEALTHY',
+        };
+      }
+    });
+    return map;
+  }, [stationHealthList]);
+
+  const filteredStations = stations.filter((s) => {
+    const sStatus = (s.status || 'HEALTHY').toLowerCase();
+    if (statusFilter !== 'all' && sStatus !== statusFilter.toLowerCase()) return false;
+    if (searchQuery) {
+      const q = searchQuery.toLowerCase();
+      return (
+        s.station_id.toLowerCase().includes(q) ||
+        (s.name || '').toLowerCase().includes(q)
+      );
+    }
+    return true;
+  });
+
+  const selectedStationObj = stations.find((s) => s.station_id === selectedStationId) || stations[0];
+
   const selectedHealth = selectedStationObj ? stationHealthMap[selectedStationObj.station_id] : undefined;
 
   // Filter anomalies by severity if needed

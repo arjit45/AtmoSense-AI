@@ -8,11 +8,11 @@ export async function fetchStations(): Promise<StationOut[]> {
   } catch (err: any) {
     if (err?.response?.status === 404 || !err?.response || err?.code === 'ERR_NETWORK') {
       return [
-        { id: 1, station_id: 'aws-01', name: 'Western Ghats Ridge AWS', latitude: 18.5204, longitude: 73.8567, elevation_m: 560.0, is_active: true, created_at: new Date().toISOString() },
-        { id: 2, station_id: 'aws-02', name: 'Deccan Plateau East AWS', latitude: 18.5304, longitude: 73.8667, elevation_m: 550.0, is_active: true, created_at: new Date().toISOString() },
-        { id: 3, station_id: 'aws-03', name: 'Valley Basin North AWS', latitude: 18.5104, longitude: 73.8467, elevation_m: 540.0, is_active: true, created_at: new Date().toISOString() },
-        { id: 4, station_id: 'aws-04', name: 'Coastal Plain West AWS', latitude: 18.5404, longitude: 73.8767, elevation_m: 530.0, is_active: true, created_at: new Date().toISOString() },
-        { id: 5, station_id: 'aws-05', name: 'Highland Ridge South AWS', latitude: 18.5004, longitude: 73.8367, elevation_m: 570.0, is_active: true, created_at: new Date().toISOString() },
+        { id: 1, station_id: 'aws-01', name: 'Western Ghats Ridge AWS', latitude: 18.5204, longitude: 73.8567, elevation_m: 560.0, status: 'HEALTHY', is_active: true, created_at: new Date().toISOString() },
+        { id: 2, station_id: 'aws-02', name: 'Deccan Plateau East AWS', latitude: 18.5304, longitude: 73.8667, elevation_m: 550.0, status: 'HEALTHY', is_active: true, created_at: new Date().toISOString() },
+        { id: 3, station_id: 'aws-03', name: 'Valley Basin North AWS', latitude: 18.5104, longitude: 73.8467, elevation_m: 540.0, status: 'WARNING', is_active: true, created_at: new Date().toISOString() },
+        { id: 4, station_id: 'aws-04', name: 'Coastal Plain West AWS', latitude: 18.5404, longitude: 73.8767, elevation_m: 530.0, status: 'FAULTY', is_active: true, created_at: new Date().toISOString() },
+        { id: 5, station_id: 'aws-05', name: 'Highland Ridge South AWS', latitude: 18.5004, longitude: 73.8367, elevation_m: 570.0, status: 'HEALTHY', is_active: true, created_at: new Date().toISOString() },
       ];
     }
     throw err;
