@@ -14,13 +14,15 @@ interface LiveState {
   toggleTheme: () => void;
   setWsConnected: (connected: boolean) => void;
   clearEvents: () => void;
+  searchQuery: string;
+  setSearchQuery: (q: string) => void;
 }
 
 export const useLiveStore = create<LiveState>((set) => ({
   events: [],
   selectedStationId: null,
   selectedEvent: null,
-  theme: (localStorage.getItem('theme') as 'dark' | 'light') || 'dark',
+  theme: (localStorage.getItem('theme') as 'dark' | 'light') || 'light',
   isWsConnected: false,
 
   addEvent: (event) =>
@@ -48,4 +50,6 @@ export const useLiveStore = create<LiveState>((set) => ({
 
   setWsConnected: (connected) => set({ isWsConnected: connected }),
   clearEvents: () => set({ events: [] }),
+  searchQuery: '',
+  setSearchQuery: (q) => set({ searchQuery: q }),
 }));

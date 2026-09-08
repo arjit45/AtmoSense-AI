@@ -16,7 +16,7 @@ router = APIRouter()
 
 @router.post("/run", response_model=Dict[str, Any])
 async def run_synthetic_benchmark(
-    num_samples: int = Query(50, ge=10, le=500),
+    num_samples: int = Query(100, ge=10, le=500),
     db: AsyncSession = Depends(get_db_session),
     admin_user: Dict[str, Any] = Depends(require_role("admin")),
 ) -> Dict[str, Any]:

@@ -56,14 +56,21 @@ async def write_qc_event(db: AsyncSession, result: PipelineResult, raw_obs_id: i
         "behaviour_score": result.behaviour_evidence.behaviour_score,
     }
 
+    # Map state to severity
+    severity_map = {
+        "FAULT": "CRITICAL",
+        "SUSPECT": "SUSPICIOUS",
+        "DO_NOT_HEAL": "WARNING",
+        "RECONSTRUCTED": "NORMAL",
+        "UNRESOLVED": "SUSPICIOUS",
+        "VALID": "NORMAL",
+    }
     event = QCEvent(
         raw_obs_id=raw_obs_id,
         station_id=result.station_id,
         timestamp=result.timestamp,
         anomaly_score=float(1.0 - result.overall_score),
-        severity="CRITICAL"
-        if result.state == "FAULT"
-        else ("SUSPICIOUS" if result.state == "SUSPECT" else "NORMAL"),
+        severity=severity_map.get(result.state, "NORMAL"),
         observation_state=result.state,
         weather_score=float(result.physics_evidence.physics_score),
         fault_score=float(1.0 - result.overall_score),
@@ -98,6 +105,24 @@ async def write_trusted_observation(
     p_val = obs.get("pressure_hpa", obs.get("p"))
     rh_val = obs.get("humidity_rh", obs.get("rh_pct", obs.get("rh")))
 
+    # Determine source and reconstruction reason based on state
+    if result.state == "DO_NOT_HEAL":
+        # Healing was refused — trusted values are raw values
+        source = "RAW"
+        reconstruction_reason = f"DO_NOT_HEAL: {result.root_cause}"
+    elif result.state == "RECONSTRUCTED":
+        # Healing succeeded — trusted values are reconstructed
+        source = "KRIGING"  # Default; actual source from healing cascade
+        reconstruction_reason = result.root_cause
+    elif result.state == "VALID":
+        # Preserved extreme weather — trusted values are raw values
+        source = "RAW"
+        reconstruction_reason = None
+    else:
+        # SUSPECT/FAULT/UNRESOLVED — trusted values are raw values
+        source = "RAW"
+        reconstruction_reason = result.root_cause
+
     trusted_obs = TrustedObservation(
         raw_obs_id=raw_obs_id,
         qc_event_id=qc_event_id,
@@ -106,14 +131,14 @@ async def write_trusted_observation(
         t_trusted=float(t_val) if t_val is not None else None,
         p_trusted=float(p_val) if p_val is not None else None,
         rh_trusted=float(rh_val) if rh_val is not None else None,
-        t_source="RAW",
-        p_source="RAW",
-        rh_source="RAW",
+        t_source=source,
+        p_source=source,
+        rh_source=source,
         t_uncertainty=0.1,
         p_uncertainty=0.5,
         rh_uncertainty=1.0,
         physics_validated=result.physics_evidence.is_valid,
-        reconstruction_reason=result.root_cause if result.state != "VALID" else None,
+        reconstruction_reason=reconstruction_reason,
         confidence=float(result.overall_score),
     )
 

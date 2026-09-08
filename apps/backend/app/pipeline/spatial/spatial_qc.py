@@ -6,6 +6,7 @@ and calculates spatial Residuals and Spatial Score.
 
 import logging
 import math
+import time
 from datetime import datetime, timezone
 from typing import Any, Dict
 
@@ -24,6 +25,8 @@ from app.pipeline.spatial.variogram_cache import variogram_cache
 
 logger = logging.getLogger(__name__)
 
+_STATION_LOC_CACHE: Dict[str, Dict[str, Any]] = {}
+
 
 async def spatial_qc(obs: Dict[str, Any], db: AsyncSession) -> SpatialEvidence:
     """Performs spatial corroboration QC for candidate observation against
@@ -31,25 +34,39 @@ async def spatial_qc(obs: Dict[str, Any], db: AsyncSession) -> SpatialEvidence:
     """
     station_id = obs.get("station_id", "UNKNOWN")
     temp_c = obs.get("temperature_c")
+    io_time_s = 0.0
 
-    # Fetch station location & elevation metadata
-    stmt = select(Station).where(Station.station_id == station_id)
-    res = await db.execute(stmt)
-    st = res.scalars().first()
+    # Fetch station location & elevation metadata (cached in memory)
+    if station_id in _STATION_LOC_CACHE:
+        st_data = _STATION_LOC_CACHE[station_id]
+        target_lat = st_data["latitude"]
+        target_lon = st_data["longitude"]
+        target_elev = st_data["elevation_m"]
+    else:
+        t_io_s = time.perf_counter()
+        stmt = select(Station).where(Station.station_id == station_id)
+        res = await db.execute(stmt)
+        st = res.scalars().first()
+        io_time_s += time.perf_counter() - t_io_s
 
-    if not st or st.latitude is None or st.longitude is None:
-        # Unknown station location fallback
-        return SpatialEvidence(
-            spatial_residual=0.0,
-            neighbour_count=0,
-            spatial_score=1.0,
-            kriging_estimate=temp_c,
-            kriging_variance=1.0,
-        )
-
-    target_lat = st.latitude
-    target_lon = st.longitude
-    target_elev = st.elevation_m or 0.0
+        if not st or st.latitude is None or st.longitude is None:
+            # Unknown station location fallback
+            return SpatialEvidence(
+                spatial_residual=0.0,
+                neighbour_count=0,
+                spatial_score=1.0,
+                kriging_estimate=temp_c,
+                kriging_variance=1.0,
+                io_time_s=io_time_s,
+            )
+        target_lat = st.latitude
+        target_lon = st.longitude
+        target_elev = st.elevation_m or 0.0
+        _STATION_LOC_CACHE[station_id] = {
+            "latitude": target_lat,
+            "longitude": target_lon,
+            "elevation_m": target_elev,
+        }
 
     raw_ts = obs.get("timestamp")
     if isinstance(raw_ts, str):
@@ -60,6 +77,7 @@ async def spatial_qc(obs: Dict[str, Any], db: AsyncSession) -> SpatialEvidence:
         target_ts = datetime.now(timezone.utc)
 
     # 1. Fetch trusted neighbours
+    t_io_n = time.perf_counter()
     neighbours = await fetch_trusted_neighbours(
         db=db,
         target_station_id=station_id,
@@ -67,6 +85,7 @@ async def spatial_qc(obs: Dict[str, Any], db: AsyncSession) -> SpatialEvidence:
         target_lon=target_lon,
         target_timestamp=target_ts,
     )
+    io_time_s += time.perf_counter() - t_io_n
 
     if not neighbours:
         # Zero neighbours available
@@ -76,6 +95,7 @@ async def spatial_qc(obs: Dict[str, Any], db: AsyncSession) -> SpatialEvidence:
             spatial_score=1.0,
             kriging_estimate=temp_c,
             kriging_variance=1.0,
+            io_time_s=io_time_s,
         )
 
     # 2. Elevation correction & data prep for Temperature Kriging
@@ -122,6 +142,7 @@ async def spatial_qc(obs: Dict[str, Any], db: AsyncSession) -> SpatialEvidence:
             spatial_score=1.0,
             kriging_estimate=temp_c,
             kriging_variance=1.0,
+            io_time_s=io_time_s,
         )
 
     # 4. Calculate spatial residual & score using Gaussian confidence decay
@@ -142,4 +163,5 @@ async def spatial_qc(obs: Dict[str, Any], db: AsyncSession) -> SpatialEvidence:
         spatial_score=float(spatial_score),
         kriging_estimate=float(estimate),
         kriging_variance=float(variance),
+        io_time_s=io_time_s,
     )

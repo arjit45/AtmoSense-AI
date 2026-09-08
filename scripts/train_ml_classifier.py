@@ -170,8 +170,8 @@ def save_model(clf, output_path: str):
 
 def main():
     parser = argparse.ArgumentParser(description="Train AtmoSense AI failure-mode classifier")
-    parser.add_argument("--samples", type=int, default=2000,
-                        help="Synthetic samples to generate (default: 2000)")
+    parser.add_argument("--samples", type=int, default=100000,
+                        help="Synthetic samples to generate (default: 100000)")
     parser.add_argument("--csv", type=str, default=None,
                         help="Path to frozen labeled CSV/Parquet dataset (overrides --samples)")
     parser.add_argument("--seed", type=int, default=42, help="Random seed")

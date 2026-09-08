@@ -1,8 +1,427 @@
+@import url('https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;1,6..72,400&family=Space+Mono:ital,wght@0,400;0,700;1,400&display=swap');
+
+
+
+
+
 @tailwind base;
+
+
 @tailwind components;
+
+
 @tailwind utilities;
 
+
+
+
+
+:root {
+
+
+  /* Monad Color Tokens */
+
+
+  --color-parchment: #f6f3f1;
+
+
+  --color-lake-blue: #3b82f6;
+
+
+  --color-periwinkle-mist: #cfdaf5;
+
+
+  --color-sky-blue: #a0b5eb;
+
+
+  --color-mint: #a7fccd;
+
+
+  --color-coral: #ff9473;
+
+
+  --color-gold: #ecda98;
+
+
+  --color-crimson: #f37a0a;
+
+
+  --color-off-black: #4b5563;
+
+
+  --color-ink: #f5f0e6;
+
+
+  --color-graphite: #4e4d4d;
+
+
+  --color-smoke: #797776;
+
+
+  --color-ash: #cecac8;
+
+
+
+
+
+  /* Typography */
+
+
+  --font-serif: 'Newsreader', Georgia, serif;
+
+
+  --font-mono: 'Space Mono', ui-monospace, SFMono-Regular, monospace;
+
+
+}
+
+
+
+
+
 body {
+
+
   margin: 0;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+
+
+  background-color: var(--color-parchment);
+
+
+  color: var(--color-off-black);
+
+
+  font-family: var(--font-mono);
+
+
+  -webkit-font-smoothing: antialiased;
+
+
+  -moz-osx-font-smoothing: grayscale;
+
+
+}
+
+
+
+
+
+/* Custom Typography Classes */
+
+
+.font-serif-editorial {
+
+
+  font-family: var(--font-serif);
+
+
+  font-weight: 400;
+
+
+  letter-spacing: -0.02em;
+
+
+}
+
+
+
+
+
+.font-mono-ui {
+
+
+  font-family: var(--font-mono);
+
+
+}
+
+
+
+
+
+/* Hairline Ash Card Styling â€” bg-white by default; use bg-[#f6f3f1] for parchment variant */
+
+
+.monad-card {
+
+
+  background-color: #ffffff;
+
+
+  border: 1px solid var(--color-ash);
+
+
+  border-radius: 24px;
+
+
+}
+
+
+
+
+
+/* Parchment variant â€” used for sidebar, topbar, and stat tiles */
+
+
+.monad-card-parchment {
+
+
+  background-color: var(--color-parchment);
+
+
+  border: 1px solid var(--color-ash);
+
+
+  border-radius: 24px;
+
+
+}
+
+
+
+
+
+.monad-card-periwinkle {
+
+
+  background-color: var(--color-periwinkle-mist);
+
+
+  border: 1px solid #b5c7f2;
+
+
+  border-radius: 24px;
+
+
+}
+
+
+
+
+
+/* Monad Button Pills */
+
+
+.btn-pill-blue {
+
+
+  background-color: var(--color-lake-blue);
+
+
+  color: #ffffff;
+
+
+  border-radius: 100px;
+
+
+  font-family: var(--font-mono);
+
+
+  font-size: 13px;
+
+
+  text-transform: uppercase;
+
+
+  letter-spacing: -0.02em;
+
+
+  padding: 10px 24px;
+
+
+  transition: all 0.2s ease;
+
+
+}
+
+
+
+
+
+.btn-pill-blue:hover {
+
+
+  background-color: #2563eb;
+
+
+}
+
+
+
+
+
+.btn-pill-black {
+
+
+  background-color: var(--color-off-black);
+
+
+  color: #ffffff;
+
+
+  border-radius: 100px;
+
+
+  font-family: var(--font-mono);
+
+
+  font-size: 13px;
+
+
+  text-transform: uppercase;
+
+
+  letter-spacing: -0.02em;
+
+
+  padding: 10px 24px;
+
+
+  transition: all 0.2s ease;
+
+
+}
+
+
+
+
+
+.btn-pill-black:hover {
+
+
+  background-color: #f5f0e6;
+
+
+  color: var(--color-off-black);
+
+
+}
+
+
+
+
+
+.btn-pill-ghost {
+
+
+  background-color: transparent;
+
+
+  color: var(--color-off-black);
+
+
+  border: 1px solid var(--color-off-black);
+
+
+  border-radius: 100px;
+
+
+  font-family: var(--font-mono);
+
+
+  font-size: 13px;
+
+
+  text-transform: uppercase;
+
+
+  letter-spacing: -0.02em;
+
+
+  padding: 10px 24px;
+
+
+  transition: all 0.2s ease;
+
+
+}
+
+
+
+
+
+.btn-pill-ghost:hover {
+
+
+  background-color: var(--color-off-black);
+
+
+  color: #ffffff;
+
+
+}
+
+
+
+
+
+
+
+
+
+
+
+/* Dark mode overrides — warm off-white, same as light */
+
+
+.dark {
+
+
+  --color-parchment: #f0ebe3;
+
+
+  color-scheme: light;
+
+
+}
+
+
+.dark body {
+
+
+  background-color: #f0ebe3;
+
+
+  color: #3d3a36;
+
+
+}
+
+
+
+
+
+/* Scrollbar customization */
+
+
+::-webkit-scrollbar {
+
+
+  width: 6px;
+
+
+  height: 6px;
+
+
+}
+
+
+::-webkit-scrollbar-track {
+
+
+  background: var(--color-parchment);
+
+
+}
+
+
+::-webkit-scrollbar-thumb {
+
+
+  background: var(--color-ash);
+
+
+  border-radius: 9999px;
+
+
 }

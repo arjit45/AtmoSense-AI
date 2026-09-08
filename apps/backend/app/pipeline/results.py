@@ -40,6 +40,7 @@ class SpatialEvidence:
     spatial_score: float = 1.0
     kriging_estimate: Optional[float] = None
     kriging_variance: Optional[float] = None
+    io_time_s: float = 0.0
 
 @dataclass
 class BehaviourEvidence:
@@ -63,4 +64,5 @@ class PipelineResult:
     attribution: Dict[str, float] = field(default_factory=dict)
     confidence: float = 1.0
     corroboration_ambiguous: bool = False
+    qc_latency_ms: float = 0.0
 

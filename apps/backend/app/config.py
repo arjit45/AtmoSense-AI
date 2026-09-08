@@ -47,7 +47,7 @@ class Settings(BaseSettings):
     ENV: str = "development"  # "development" | "production" | "testing"
     JWT_SECRET_KEY: str = "change_this_to_a_random_secret_key_in_production"
     JWT_ALGORITHM: str = "HS256"
-    ACCESS_TOKEN_TTL_MINUTES: int = 15
+    ACCESS_TOKEN_TTL_MINUTES: int = 1440
     REFRESH_TOKEN_TTL_DAYS: int = 7
     ALLOWED_ORIGINS: list[str] = ["http://localhost:5173", "http://localhost:3000"]
 

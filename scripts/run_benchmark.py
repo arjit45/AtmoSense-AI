@@ -50,7 +50,7 @@ async def run(num_samples: int, save: bool, seed: int = 42) -> None:
     print(f"{'='*60}\n")
 
     async with Session() as db:
-        report = await evaluate_benchmark_accuracy(db, num_samples=num_samples, save_report=save, seed=seed)
+        report = await evaluate_benchmark_accuracy(db, num_samples=num_samples, seed=seed, run_ablation=True)
 
     # Pretty print summary
     print(f"  F1 Score          : {report['f1_score']:.4f}  "

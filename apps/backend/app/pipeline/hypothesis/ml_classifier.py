@@ -7,7 +7,7 @@ Feature vector layout (must match train_ml_classifier.py):
   [z_score, cusum_sp, cusum_sm, persistence_score,
    cross_channel_coherence, spatial_score, physics_score, behaviour_score]
 
-Returns one of: "SPIKE" | "FREEZE" | "DRIFT" | "NOISE" | "NORMAL" | "UNKNOWN"
+Returns one of: "SPIKE" | "FREEZE" | "DRIFT" | "NOISE" | "STEP_SHIFT" | "NORMAL" | "UNKNOWN"
 
 Graceful degradation:
   If the model file is not found (e.g. before first training run), logs a
@@ -45,15 +45,22 @@ def _load_model() -> Any:
         import joblib
 
         from app.config import settings
+
         path = settings.MODEL_ARTEFACT_PATH
         if not os.path.isfile(path):
-            logger.warning(
-                "ML classifier model file not found at '%s'. "
-                "Run scripts/train_ml_classifier.py to generate it. "
-                "Returning 'UNKNOWN' until model is available.",
-                path,
-            )
-            return None
+            if path in ("apps/backend/models/failure_mode_classifier.pkl", "models/failure_mode_classifier.pkl"):
+                alt_path = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..", "models", "failure_mode_classifier.pkl"))
+                if os.path.isfile(alt_path):
+                    path = alt_path
+
+            if not os.path.isfile(path):
+                logger.warning(
+                    "ML classifier model file not found at '%s'. "
+                    "Run scripts/train_ml_classifier.py to generate it. "
+                    "Returning 'UNKNOWN' until model is available.",
+                    path,
+                )
+                return None
         _MODEL = joblib.load(path)
         logger.info("ML failure-mode classifier loaded from '%s'.", path)
     except Exception as exc:
@@ -72,15 +79,17 @@ def classify_failure_mode(feature_vector: List[float]) -> str:
                          physics_score, behaviour_score]
 
     Returns:
-        One of "SPIKE", "FREEZE", "DRIFT", "NOISE", "NORMAL", "UNKNOWN".
+        One of "SPIKE", "FREEZE", "DRIFT", "NOISE", "STEP_SHIFT", "NORMAL", "UNKNOWN".
     """
     model = _load_model()
     if model is None:
         return "UNKNOWN"
 
     try:
-        prediction = model.predict([feature_vector])[0]
-        return str(prediction)
-    except Exception as exc:
-        logger.warning("ML classifier inference failed: %s. Returning 'UNKNOWN'.", exc)
+        import numpy as np
+        features_np = np.array(feature_vector, dtype=float).reshape(1, -1)
+        pred = model.predict(features_np)[0]
+        return str(pred)
+    except Exception as e:
+        logger.error(f"ML classifier inference failed: {e}. Feature types: {[type(x) for x in feature_vector]}. Returning 'UNKNOWN'.")
         return "UNKNOWN"

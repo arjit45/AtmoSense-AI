@@ -6,7 +6,7 @@ Provides filterable query endpoints for quality control anomaly events.
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import select
+from sqlalchemy import case, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.jwt import get_db_session, require_role
@@ -24,7 +24,14 @@ async def get_anomalies(
     current_user: Dict[str, Any] = Depends(require_role("viewer")),
 ) -> List[Dict[str, Any]]:
     """Retrieves list of QC anomaly events with optional station and state filtering."""
-    stmt = select(QCEvent).order_by(QCEvent.timestamp.desc())
+    stmt = select(QCEvent).order_by(
+        case(
+            (QCEvent.observation_state.in_(["RECONSTRUCTED", "SUSPECT", "FAULT", "DO_NOT_HEAL", "UNRESOLVED"]), 0),
+            else_=1,
+        ),
+        QCEvent.anomaly_score.desc().nullslast(),
+        QCEvent.timestamp.desc(),
+    )
 
     if station_id:
         stmt = stmt.where(QCEvent.station_id == station_id)

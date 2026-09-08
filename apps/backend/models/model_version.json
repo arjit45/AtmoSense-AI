@@ -1,11 +1,11 @@
 {
   "model_name": "rf_classifier",
-  "version_tag": "v1.0-synthetic-n2000",
-  "trained_at": "2026-09-06T15:17:03.330893+00:00",
+  "version_tag": "v1.0-synthetic-n100000",
+  "trained_at": "2026-09-08T01:04:03.698050+00:00",
   "data_status_filter": "VALID",
   "metric_snapshot": {
-    "f1_weighted": 0.7496,
-    "num_samples": 2000,
+    "f1_weighted": 0.7842,
+    "num_samples": 100000,
     "seed": 42
   },
   "artefact_path": "D:\\AtmoSense_AI\\apps\\backend\\models\\failure_mode_classifier.pkl",

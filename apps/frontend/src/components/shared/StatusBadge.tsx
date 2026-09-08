@@ -1,25 +1,26 @@
-import React from 'react';
-
-export default function StatusBadge({ state }: { state: string }) {
+﻿export default function StatusBadge({ state }: { state: string }) {
   const getStyles = () => {
     switch (state) {
       case 'VALID':
-        return 'bg-emerald-900/50 text-emerald-400 border-emerald-500/30';
+        return 'bg-[#a7fccd] text-[#065f46] border-[#34d399]';
       case 'SUSPECT':
-        return 'bg-yellow-900/50 text-yellow-400 border-yellow-500/30';
+        return 'bg-[#ecda98] text-[#92400e] border-[#facc15]';
       case 'FAULT':
-        return 'bg-red-900/50 text-red-400 border-red-500/30';
+        return 'bg-[#ff9473] text-[#9f1239] border-[#f87171]';
       case 'RECONSTRUCTED':
-        return 'bg-sky-900/50 text-sky-400 border-sky-500/30';
+        return 'bg-[#cfdaf5] text-[#3b82f6] border-[#93c5fd]';
       case 'DO_NOT_HEAL':
-        return 'bg-orange-900/50 text-orange-400 border-orange-500/30';
+        return 'bg-[#f37a0a]/20 text-[#c2410c] border-[#fb923c]';
+      case 'AMBIGUOUS':
+        return 'bg-[#e9d5ff] text-[#6b21a8] border-[#c084fc]';
       default:
-        return 'bg-slate-800 text-slate-400 border-slate-700';
+        return 'bg-[#cecac8]/30 text-[#4e4d4d] border-[#cecac8]';
     }
   };
 
   return (
-    <span className={`px-2 py-0.5 text-xs font-semibold rounded border ${getStyles()}`}>
+    <span className={`inline-flex items-center gap-1.5 px-3 py-0.5 text-[11px] font-mono uppercase tracking-wider rounded-full border ${getStyles()}`}>
+      <span className="w-1.5 h-1.5 rounded-full bg-current opacity-80" />
       {state}
     </span>
   );

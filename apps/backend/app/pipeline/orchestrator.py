@@ -10,6 +10,7 @@ FORWARD-COMPATIBILITY NOTE (Kubernetes / Stateless Scaling):
 
 import asyncio
 import logging
+import time
 from datetime import datetime, timezone
 from typing import Any, Dict
 
@@ -49,7 +50,7 @@ async def behaviour_qc(obs: Dict[str, Any]) -> BehaviourEvidence:
     )
 
 
-async def process_observation(obs: Dict[str, Any], db: AsyncSession) -> PipelineResult:
+async def process_observation(obs: Dict[str, Any], db: AsyncSession, save_to_db: bool = True) -> PipelineResult:
     """Orchestrates the 4-layer QC intelligence pipeline for an incoming observation packet."""
     station_id = obs.get("station_id", "UNKNOWN")
     raw_obs_id = obs.get("obs_id", 0)
@@ -103,6 +104,7 @@ async def process_observation(obs: Dict[str, Any], db: AsyncSession) -> Pipeline
     # 3. Compute edge gate signal from Python mirror checks.
     #    This overwrites the device-declared edge_state with a server-verified result
     #    so that BehaviourEvidence is based on computed logic, not a trusted client claim.
+    t_qc_start = time.perf_counter()
     computed_edge_state = evaluate_edge_gate(obs, history_t)
     obs = dict(obs)  # Shallow-copy to avoid mutating the caller's dict
     obs["edge_state"] = computed_edge_state
@@ -125,6 +127,7 @@ async def process_observation(obs: Dict[str, Any], db: AsyncSession) -> Pipeline
 
     # 5. Layer 7: Self-Healing Cascade (if fault diagnosed)
     healed_obs = dict(obs)
+    final_state = hypothesis.state
     if hypothesis.decision == "DIAGNOSE":
         healing_res = await execute_self_healing_cascade(
             obs=obs,
@@ -136,6 +139,13 @@ async def process_observation(obs: Dict[str, Any], db: AsyncSession) -> Pipeline
         )
         if healing_res.is_healed:
             healed_obs = healing_res.reconstructed_obs
+            final_state = "RECONSTRUCTED"
+        else:
+            # Confidence gate declined healing — emit DO_NOT_HEAL
+            final_state = "DO_NOT_HEAL"
+
+    io_wait_s = getattr(spatial_ev, "io_time_s", 0.0)
+    qc_latency_ms = max(0.5, (time.perf_counter() - t_qc_start - io_wait_s) * 1000.0)
 
     overall_score = min(
         physics_ev.physics_score,
@@ -151,41 +161,43 @@ async def process_observation(obs: Dict[str, Any], db: AsyncSession) -> Pipeline
         spatial_evidence=spatial_ev,
         behaviour_evidence=behaviour_ev,
         overall_score=float(overall_score),
-        state=hypothesis.state,
+        state=final_state,
         root_cause=hypothesis.primary_root_cause,
         attribution=hypothesis.attribution,
         confidence=float(hypothesis.confidence),
         corroboration_ambiguous=hypothesis.corroboration_ambiguous,
+        qc_latency_ms=float(qc_latency_ms),
     )
 
     # 6. Persist QC evidence and results to database
     #    All three writes are flushed (IDs assigned) but committed ONCE —
     #    three separate commits per observation dominated end-to-end latency.
-    qc_event = await write_qc_event(db, result, raw_obs_id)
-    await write_trusted_observation(
-        db,
-        result,
-        raw_obs_id,
-        healed_obs,
-        qc_event_id=int(qc_event.id) if qc_event.id is not None else None,
-    )
+    if save_to_db:
+        qc_event = await write_qc_event(db, result, raw_obs_id)
+        await write_trusted_observation(
+            db,
+            result,
+            raw_obs_id,
+            healed_obs,
+            qc_event_id=int(qc_event.id) if qc_event.id is not None else None,
+        )
 
-    health_status = (
-        "HEALTHY"
-        if hypothesis.state == "VALID"
-        else ("WARNING" if hypothesis.state == "SUSPECT" else "MAINTENANCE_REQUIRED")
-    )
-    await upsert_sensor_health(
-        db,
-        station_id=station_id,
-        timestamp=timestamp,
-        cusum_sp=temporal_ev.cusum_sp,
-        cusum_sm=temporal_ev.cusum_sm,
-        health_score=overall_score * 100.0,
-        maintenance_status=health_status,
-        maintenance_reason=hypothesis.primary_root_cause if hypothesis.state != "VALID" else None,
-    )
-    await db.commit()
+        health_status = (
+            "HEALTHY"
+            if hypothesis.state == "VALID"
+            else ("WARNING" if hypothesis.state == "SUSPECT" else "MAINTENANCE_REQUIRED")
+        )
+        await upsert_sensor_health(
+            db,
+            station_id=station_id,
+            timestamp=timestamp,
+            cusum_sp=temporal_ev.cusum_sp,
+            cusum_sm=temporal_ev.cusum_sm,
+            health_score=overall_score * 100.0,
+            maintenance_status=health_status,
+            maintenance_reason=hypothesis.primary_root_cause if hypothesis.state != "VALID" else None,
+        )
+        await db.commit()
 
     # 7. Broadcast live OBSERVATION_PROCESSED event over WebSocket
     broadcast_payload = {
