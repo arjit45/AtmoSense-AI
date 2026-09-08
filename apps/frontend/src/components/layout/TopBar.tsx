@@ -1,8 +1,9 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Search, Bell, Sun, Moon, LogOut, User } from 'lucide-react';
+import { Search, Bell, Sun, Moon, LogOut, User, Zap } from 'lucide-react';
 import { useLiveStore } from '../../store/liveStore';
 import { useAuthStore } from '../../store/authStore';
+import AnomalyInjectorModal from '../shared/AnomalyInjectorModal';
 
 export function TopBar() {
   const isWsConnected = useLiveStore((state) => state.isWsConnected);
@@ -13,6 +14,7 @@ export function TopBar() {
   const setSearchQuery = useLiveStore((state) => state.setSearchQuery);
   const navigate = useNavigate();
   const [timeStr, setTimeStr] = useState<string>('');
+  const [isInjectorOpen, setIsInjectorOpen] = useState(false);
 
   useEffect(() => {
     function updateClock() {
@@ -47,7 +49,15 @@ export function TopBar() {
         />
       </div>
 
-      <div className="flex items-center gap-4">
+      <div className="flex items-center gap-3">
+        <button
+          onClick={() => setIsInjectorOpen(true)}
+          className="flex items-center gap-1.5 bg-[#ff9473]/30 hover:bg-[#ff9473]/50 border border-[#f87171] text-[#9f1239] font-bold px-3 py-1.5 rounded-full text-[11px] uppercase tracking-wide transition-colors shadow-sm"
+        >
+          <Zap className="w-3.5 h-3.5" />
+          <span>Inject Anomaly</span>
+        </button>
+
         <div className="flex items-center gap-2 bg-[#cfdaf5]/50 border border-[#a0b5eb] px-3 py-1 rounded-full text-[#4b5563] text-[11px] uppercase tracking-wide">
           <span className={"w-2 h-2 rounded-full " + (isWsConnected ? "bg-[#10b981]" : "bg-[#f59e0b] animate-ping")} />
           <span>{isWsConnected ? 'System Online' : 'Connecting Stream...'}</span>
@@ -81,6 +91,11 @@ export function TopBar() {
           </div>
         )}
       </div>
+
+      <AnomalyInjectorModal
+        isOpen={isInjectorOpen}
+        onClose={() => setIsInjectorOpen(false)}
+      />
     </header>
   );
 }
