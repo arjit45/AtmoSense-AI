@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useLiveStore } from '../store/liveStore';
 
-export function useWebSocket(url: string = 'ws://localhost:8000/ws/live') {
+export function useWebSocket(url: string = import.meta.env.VITE_WS_URL || 'ws://localhost:8001/ws/live') {
   const addEvent = useLiveStore((state) => state.addEvent);
   const setWsConnected = useLiveStore((state) => state.setWsConnected);
   const socketRef = useRef<WebSocket | null>(null);
