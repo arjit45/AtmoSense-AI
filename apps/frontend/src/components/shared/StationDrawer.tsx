@@ -705,40 +705,6 @@ export default function StationDrawer({ station, onClose }: StationDrawerProps) 
 
 
 
-                      { label: 'Temperature', value: '28.4 °C', delta: '↑ 0.8° vs avg', color: '#3b82f6', Icon: Thermometer },
-
-
-
-
-
-
-                      { label: 'Humidity', value: '56 %', delta: '↓ 5% vs avg', color: '#065f46', Icon: Droplets },
-
-
-
-
-
-
-                      { label: 'Pressure', value: '1007 hPa', delta: ' stable', color: '#4e4d4d', Icon: Gauge },
-
-
-
-
-
-
-                      { label: 'Wind Speed', value: '12 km/h', delta: ' N 15', color: '#7c3aed', Icon: Wind },
-
-
-
-
-
-
-                    ].map(({ label, value, delta, color, Icon }) => (
-
-
-
-
-
 
                       <div
 
