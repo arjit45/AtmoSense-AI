@@ -1,0 +1,8 @@
+{
+  "name": "atmosense-ai-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "build": "npm --prefix apps/frontend run build"
+  }
+}
