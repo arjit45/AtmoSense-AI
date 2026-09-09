@@ -677,7 +677,28 @@ export default function StationDrawer({ station, onClose }: StationDrawerProps) 
 
 
 
-                    {[
+                    {(() => {
+                      const stId = station?.station_id || 'aws-02';
+                      const telemetryData: Record<string, { temp: string; hum: string; pres: string; wind: string; tempDelta: string; humDelta: string; presDelta: string; windDelta: string }> = {
+                        'aws-01': { temp: '18.2 °C', hum: '88 %', pres: '868 hPa', wind: '18 km/h', tempDelta: '↓ 4.2° (High Altitude)', humDelta: '↑ 20% vs avg', presDelta: 'Sahyadri Ridge', windDelta: 'SW 225°' },
+                        'aws-02': { temp: '24.5 °C', hum: '62 %', pres: '948 hPa', wind: '14 km/h', tempDelta: '↑ 0.5° vs avg', humDelta: '↓ 3% vs avg', presDelta: 'Deccan Plateau', windDelta: 'W 270°' },
+                        'aws-03': { temp: '29.8 °C', hum: '54 %', pres: '944 hPa', wind: '11 km/h', tempDelta: '⚠ 4.2° CUSUM Drift', humDelta: '↓ 8% vs avg', presDelta: 'Northern Ridge', windDelta: 'NW 315°' },
+                        'aws-04': { temp: '28.0 °C', hum: '82 %', pres: '1012 hPa', wind: '22 km/h', tempDelta: '🔴 STUCK (Freeze Fault)', humDelta: '↑ 15% vs avg', presDelta: 'Konkan Coast', windDelta: 'WSW 240°' },
+                        'aws-05': { temp: '23.5 °C', hum: '68 %', pres: '947 hPa', wind: '10 km/h', tempDelta: '↑ 1.1° vs avg', humDelta: '↑ 2% vs avg', presDelta: 'South Deccan', windDelta: 'SSW 200°' },
+                        'aws-06': { temp: '27.4 °C', hum: '78 %', pres: '1011 hPa', wind: '16 km/h', tempDelta: '↑ 2.2° vs avg', humDelta: '↑ 10% vs avg', presDelta: 'Thane Creek', windDelta: 'W 270°' },
+                        'aws-07': { temp: '26.8 °C', hum: '80 %', pres: '1012 hPa', wind: '19 km/h', tempDelta: '↑ 1.0° vs avg', humDelta: '↑ 12% vs avg', presDelta: 'North Konkan', windDelta: 'WNW 290°' },
+                        'aws-08': { temp: '27.1 °C', hum: '84 %', pres: '1009 hPa', wind: '15 km/h', tempDelta: '↑ 0.4° vs avg', humDelta: '↑ 16% vs avg', presDelta: 'South Konkan', windDelta: 'SW 225°' },
+                        'aws-09': { temp: '24.6 °C', hum: '70 %', pres: '928 hPa', wind: '13 km/h', tempDelta: '⚡ Voltage Jitter', humDelta: '↑ 5% vs avg', presDelta: 'Satara Foothills', windDelta: 'W 270°' },
+                        'aws-10': { temp: '28.5 °C', hum: '55 %', pres: '947 hPa', wind: '9 km/h', tempDelta: '↑ 1.8° vs avg', humDelta: '↓ 10% vs avg', presDelta: 'Marathwada', windDelta: 'E 090°' },
+                      };
+                      const t = telemetryData[stId] || telemetryData['aws-02'];
+                      return [
+                        { label: 'Temperature', value: t.temp, delta: t.tempDelta, color: '#3b82f6', Icon: Thermometer },
+                        { label: 'Humidity', value: t.hum, delta: t.humDelta, color: '#065f46', Icon: Droplets },
+                        { label: 'Pressure', value: t.pres, delta: t.presDelta, color: '#4e4d4d', Icon: Gauge },
+                        { label: 'Wind Speed', value: t.wind, delta: t.windDelta, color: '#7c3aed', Icon: Wind },
+                      ];
+                    })().map(({ label, value, delta, color, Icon }) => (
 
 
 

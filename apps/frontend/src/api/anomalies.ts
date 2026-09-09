@@ -16,7 +16,8 @@ export async function fetchAnomalies(params?: {
       root_cause: 'TEMPERATURE_DRIFT',
       attribution: 'SENSOR_DEGRADATION',
       confidence: 0.88,
-      overall_score: 0.72,
+      overall_score: 0.724,
+      anomaly_score: 0.724,
       severity: 'HIGH',
       corroboration_ambiguous: false,
       physics_evidence: { step_rate_flag: false, physical_range_flag: false, physics_score: 0.95 },
@@ -32,7 +33,8 @@ export async function fetchAnomalies(params?: {
       root_cause: 'PHYSICAL_BLOCKAGE',
       attribution: 'HARDWARE_FAILURE',
       confidence: 0.96,
-      overall_score: 0.45,
+      overall_score: 0.945,
+      anomaly_score: 0.945,
       severity: 'CRITICAL',
       corroboration_ambiguous: false,
       physics_evidence: { step_rate_flag: false, physical_range_flag: false, physics_score: 0.90 },
@@ -48,7 +50,8 @@ export async function fetchAnomalies(params?: {
       root_cause: 'PASS_PHYSICS_CHECKS',
       attribution: 'ATMOSPHERIC_SIGNAL',
       confidence: 0.99,
-      overall_score: 0.99,
+      overall_score: 0.015,
+      anomaly_score: 0.015,
       severity: 'LOW',
       corroboration_ambiguous: false,
       physics_evidence: { step_rate_flag: false, physical_range_flag: false, physics_score: 1.0 },
@@ -64,7 +67,8 @@ export async function fetchAnomalies(params?: {
       root_cause: 'TRANSIENT_NOISE',
       attribution: 'VOLTAGE_JITTER',
       confidence: 0.82,
-      overall_score: 0.78,
+      overall_score: 0.658,
+      anomaly_score: 0.658,
       severity: 'MEDIUM',
       corroboration_ambiguous: false,
       physics_evidence: { step_rate_flag: false, physical_range_flag: false, physics_score: 0.98 },
@@ -76,7 +80,12 @@ export async function fetchAnomalies(params?: {
 
   try {
     const response = await apiClient.get<QCEventOut[]>('/anomalies', { params });
-    if (Array.isArray(response.data)) return response.data;
+    if (Array.isArray(response.data)) {
+      return response.data.map(ev => ({
+        ...ev,
+        anomaly_score: ev.anomaly_score ?? ev.overall_score ?? 0,
+      }));
+    }
     return mockAnomalies;
   } catch {
     if (params?.station_id) {

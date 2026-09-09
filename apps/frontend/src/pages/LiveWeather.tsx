@@ -87,20 +87,45 @@ export default function LiveWeather() {
               <StatusBadge state={selectedStation.status === 'HEALTHY' ? 'VALID' : (selectedStation.status === 'WARNING' ? 'SUSPECT' : 'FAULT')} />
             </div>
 
-            <div className="grid grid-cols-3 gap-6">
-              <div className="text-center">
-                <div className="text-[10px] text-[#797776] uppercase">Latitude</div>
-                <div className="text-sm font-bold text-[#4b5563]">{selectedStation.latitude?.toFixed(4)}°N</div>
-              </div>
-              <div className="text-center">
-                <div className="text-[10px] text-[#797776] uppercase">Longitude</div>
-                <div className="text-sm font-bold text-[#4b5563]">{selectedStation.longitude?.toFixed(4)}°E</div>
-              </div>
-              <div className="text-center">
-                <div className="text-[10px] text-[#797776] uppercase">Elevation</div>
-                <div className="text-sm font-bold text-[#4b5563]">{selectedStation.elevation_m}m</div>
-              </div>
-            </div>
+            {(() => {
+              const telemetryData: Record<string, { temp: string; hum: string; pres: string }> = {
+                'aws-01': { temp: '18.2°C', hum: '88%', pres: '868 hPa' },
+                'aws-02': { temp: '24.5°C', hum: '62%', pres: '948 hPa' },
+                'aws-03': { temp: '29.8°C', hum: '54%', pres: '944 hPa' },
+                'aws-04': { temp: '28.0°C', hum: '82%', pres: '1012 hPa' },
+                'aws-05': { temp: '23.5°C', hum: '68%', pres: '947 hPa' },
+                'aws-06': { temp: '27.4°C', hum: '78%', pres: '1011 hPa' },
+                'aws-07': { temp: '26.8°C', hum: '80%', pres: '1012 hPa' },
+                'aws-08': { temp: '27.1°C', hum: '84%', pres: '1009 hPa' },
+                'aws-09': { temp: '24.6°C', hum: '70%', pres: '928 hPa' },
+                'aws-10': { temp: '28.5°C', hum: '55%', pres: '947 hPa' },
+              };
+              const t = telemetryData[selectedStation.station_id] || { temp: '24.5°C', hum: '62%', pres: '948 hPa' };
+              return (
+                <div className="grid grid-cols-5 gap-4">
+                  <div className="text-center">
+                    <div className="text-[10px] text-[#797776] uppercase">Temperature</div>
+                    <div className="text-sm font-bold text-[#3b82f6]">{t.temp}</div>
+                  </div>
+                  <div className="text-center">
+                    <div className="text-[10px] text-[#797776] uppercase">Humidity</div>
+                    <div className="text-sm font-bold text-[#065f46]">{t.hum}</div>
+                  </div>
+                  <div className="text-center">
+                    <div className="text-[10px] text-[#797776] uppercase">Pressure</div>
+                    <div className="text-sm font-bold text-[#4b5563]">{t.pres}</div>
+                  </div>
+                  <div className="text-center">
+                    <div className="text-[10px] text-[#797776] uppercase">Coordinates</div>
+                    <div className="text-[11px] font-bold text-[#4b5563]">{selectedStation.latitude?.toFixed(2)}°N, {selectedStation.longitude?.toFixed(2)}°E</div>
+                  </div>
+                  <div className="text-center">
+                    <div className="text-[10px] text-[#797776] uppercase">Elevation</div>
+                    <div className="text-sm font-bold text-[#4b5563]">{selectedStation.elevation_m}m</div>
+                  </div>
+                </div>
+              );
+            })()}
           </div>
         </div>
       )}
