@@ -99,7 +99,9 @@ export default function StationMap({ stations, onSelectStation, height = '450px'
         <MapFitBounds stations={stations} />
         <MapRecenter center={mapCenter} selectedId={selectedStationId} />
 
-        {stations.map((st) => {
+        {stations
+          .filter((st) => typeof st.latitude === 'number' && typeof st.longitude === 'number' && !isNaN(st.latitude) && !isNaN(st.longitude))
+          .map((st) => {
           const isSelected = st.station_id === selectedStationId;
           const icon = createCustomIcon(st.status, isSelected);
 
