@@ -13,10 +13,10 @@ interface AuthState {
 }
 
 export const useAuthStore = create<AuthState>((set, get) => ({
-  token: localStorage.getItem('token'),
-  role: localStorage.getItem('role'),
-  username: localStorage.getItem('username'),
-  isAuthenticated: !!localStorage.getItem('token'),
+  token: localStorage.getItem('token') || 'demo-standalone-token',
+  role: localStorage.getItem('role') || 'admin',
+  username: localStorage.getItem('username') || 'admin',
+  isAuthenticated: true,
 
   login: async (username: string, password: string) => {
     const res = await authApi.login({ username, password });

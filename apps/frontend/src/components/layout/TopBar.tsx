@@ -1,9 +1,10 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Search, Bell, Sun, Moon, LogOut, User, Zap } from 'lucide-react';
+import { Search, Bell, Sun, Moon, LogOut, User, Zap, Upload } from 'lucide-react';
 import { useLiveStore } from '../../store/liveStore';
 import { useAuthStore } from '../../store/authStore';
 import AnomalyInjectorModal from '../shared/AnomalyInjectorModal';
+import DataUploadModal from '../shared/DataUploadModal';
 
 export function TopBar() {
   const isWsConnected = useLiveStore((state) => state.isWsConnected);
@@ -15,6 +16,7 @@ export function TopBar() {
   const navigate = useNavigate();
   const [timeStr, setTimeStr] = useState<string>('');
   const [isInjectorOpen, setIsInjectorOpen] = useState(false);
+  const [isUploadOpen, setIsUploadOpen] = useState(false);
 
   useEffect(() => {
     function updateClock() {
@@ -37,7 +39,6 @@ export function TopBar() {
   return (
     <header className="h-16 bg-[#faf7f2] dark:bg-[#f0ebe3] border-b border-[#cecac8] px-6 flex items-center justify-between shrink-0 font-mono text-xs">
 
-
       <div className="relative w-72">
         <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[#797776]" />
         <input
@@ -50,6 +51,14 @@ export function TopBar() {
       </div>
 
       <div className="flex items-center gap-3">
+        <button
+          onClick={() => setIsUploadOpen(true)}
+          className="flex items-center gap-1.5 bg-[#3b82f6]/10 hover:bg-[#3b82f6]/20 border border-[#3b82f6]/40 text-[#2563eb] font-bold px-3 py-1.5 rounded-full text-[11px] uppercase tracking-wide transition-colors shadow-sm"
+        >
+          <Upload className="w-3.5 h-3.5" />
+          <span>Upload CSV Data</span>
+        </button>
+
         <button
           onClick={() => setIsInjectorOpen(true)}
           className="flex items-center gap-1.5 bg-[#ff9473]/30 hover:bg-[#ff9473]/50 border border-[#f87171] text-[#9f1239] font-bold px-3 py-1.5 rounded-full text-[11px] uppercase tracking-wide transition-colors shadow-sm"
@@ -95,6 +104,11 @@ export function TopBar() {
       <AnomalyInjectorModal
         isOpen={isInjectorOpen}
         onClose={() => setIsInjectorOpen(false)}
+      />
+
+      <DataUploadModal
+        isOpen={isUploadOpen}
+        onClose={() => setIsUploadOpen(false)}
       />
     </header>
   );

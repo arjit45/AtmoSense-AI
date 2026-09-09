@@ -139,23 +139,32 @@ export default function AnomalyInjectorModal({ isOpen, onClose }: AnomalyInjecto
   }
 
   return (
-    <div className="fixed inset-[#00000080] z-50 flex items-center justify-center p-4 backdrop-blur-sm font-mono text-xs">
-      <div className="bg-[#faf7f2] border border-[#cecac8] rounded-3xl max-w-2xl w-full p-6 shadow-2xl space-y-5 relative">
-        <button
-          onClick={onClose}
-          className="absolute top-5 right-5 text-[#797776] hover:text-[#4b5563] p-1.5 rounded-full border border-[#cecac8]"
-        >
-          <X className="w-4 h-4" />
-        </button>
-
-        <div className="flex items-center gap-3">
-          <div className="p-2.5 bg-[#ff9473]/30 border border-[#f87171] rounded-2xl text-[#9f1239]">
-            <Zap className="w-5 h-5" />
+    <div
+      onClick={onClose}
+      className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6 bg-black/60 backdrop-blur-sm font-mono text-xs overflow-y-auto"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="bg-[#faf7f2] border border-[#cecac8] rounded-3xl max-w-2xl w-full p-5 sm:p-6 shadow-2xl space-y-5 relative max-h-[90vh] overflow-y-auto my-auto"
+      >
+        <div className="sticky top-0 bg-[#faf7f2] pt-1 pb-3 z-20 border-b border-[#cecac8] flex items-center justify-between -mx-5 -mt-5 px-5 sm:-mx-6 sm:-mt-6 sm:px-6 rounded-t-3xl">
+          <div className="flex items-center gap-3">
+            <div className="p-2.5 bg-[#ff9473]/30 border border-[#f87171] rounded-2xl text-[#9f1239]">
+              <Zap className="w-5 h-5" />
+            </div>
+            <div>
+              <h2 className="font-serif text-xl font-bold text-[#4b5563]">Hackathon Live Anomaly Injector</h2>
+              <p className="text-[11px] text-[#797776]">Inject synthetic observation packets into the AtmoSense 4-layer pipeline</p>
+            </div>
           </div>
-          <div>
-            <h2 className="font-serif text-xl text-[#4b5563]">Hackathon Live Anomaly Injector</h2>
-            <p className="text-[11px] text-[#797776]">Inject synthetic observation packets into the AtmoSense 4-layer pipeline</p>
-          </div>
+          <button
+            onClick={onClose}
+            type="button"
+            title="Close panel"
+            className="text-[#797776] hover:text-[#1e293b] hover:bg-[#e7e3df] p-2 rounded-full border border-[#cecac8] transition-colors"
+          >
+            <X className="w-5 h-5" />
+          </button>
         </div>
 
         {/* Scenario Selector */}
@@ -259,6 +268,17 @@ export default function AnomalyInjectorModal({ isOpen, onClose }: AnomalyInjecto
             </div>
           </div>
         )}
+
+        {/* Footer Close Button */}
+        <div className="pt-2 flex items-center justify-end gap-3 border-t border-[#cecac8]">
+          <button
+            onClick={onClose}
+            type="button"
+            className="px-5 py-2.5 bg-[#e7e3df] hover:bg-[#d8d3cd] text-[#4b5563] font-bold rounded-full text-xs transition-colors border border-[#cecac8]"
+          >
+            Close Panel
+          </button>
+        </div>
       </div>
     </div>
   );

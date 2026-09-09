@@ -96,14 +96,22 @@ def evaluate_hypothesis(
     fault_labels = {"FREEZE", "DRIFT", "SPIKE", "NOISE", "STEP_SHIFT"}
     ml_upper = ml_label.upper()
 
+    # Guard against invalid ML freeze predictions when persistence is 0
+    if ml_upper == "FREEZE" and temporal.persistence_score < 0.6:
+        ml_upper = "UNKNOWN"
+
     if not physics.is_valid:
         root_cause = (
             physics.violations[0] if physics.violations else "physical_hard_constraint_violation"
         )
-    elif ml_upper in fault_labels:
+    elif ml_upper in fault_labels and ml_upper not in ("DRIFT", "FREEZE"):
         root_cause = ml_label.lower()
     elif fingerprint.upper() in fault_labels:
         root_cause = fingerprint.lower()
+    elif ml_upper in fault_labels:
+        root_cause = ml_label.lower()
+    elif spatial.spatial_score < 0.3 and spatial.neighbour_count > 0:
+        root_cause = "spatial_inconsistency"
     else:
         root_cause = "NONE"
 

@@ -61,6 +61,22 @@ export async function fetchAnomalies(params?: {
           spatial_evidence: { idw_residual: 0.2, spatial_score: 0.98, neighbor_count: 4, kriging_variance: 0.02 },
           behaviour_evidence: { freeze_flag: false, noise_score: 0.0, behaviour_score: 1.0 },
         },
+        {
+          id: 4,
+          station_id: 'aws-09',
+          timestamp: now,
+          observation_state: 'SUSPECT',
+          root_cause: 'TRANSIENT_NOISE',
+          attribution: 'VOLTAGE_JITTER',
+          confidence: 0.82,
+          overall_score: 0.78,
+          severity: 'MEDIUM',
+          corroboration_ambiguous: false,
+          physics_evidence: { step_rate_flag: false, physical_range_flag: false, physics_score: 0.98 },
+          temporal_evidence: { cusum_flag: false, cusum_sp: 1.1, cusum_sm: 0.0, rate_of_change: 1.4, temporal_score: 0.80 },
+          spatial_evidence: { idw_residual: 0.8, spatial_score: 0.92, neighbor_count: 5, kriging_variance: 0.04 },
+          behaviour_evidence: { freeze_flag: false, noise_score: 0.75, behaviour_score: 0.65 },
+        },
       ];
 
       if (params?.station_id) {

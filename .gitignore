@@ -80,3 +80,7 @@ benchmark/results/
 
 # Freebuff-managed isolated worktrees
 .freebuff/
+
+.vercel
+.env*
+data/
