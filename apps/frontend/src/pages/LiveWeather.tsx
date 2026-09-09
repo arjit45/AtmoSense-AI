@@ -6,15 +6,18 @@ import StatusBadge from '../components/shared/StatusBadge';
 import { StationOut } from '../types/station';
 
 export default function LiveWeather() {
-  const { data: stations = [] } = useStations();
-  const { data: stationHealthList = [] } = useStationHealth();
+  const { data: rawStations } = useStations();
+  const { data: rawStationHealthList } = useStationHealth();
   const [selectedStation, setSelectedStation] = useState<StationOut | null>(null);
+
+  const stations = useMemo(() => (Array.isArray(rawStations) ? rawStations : []), [rawStations]);
+  const stationHealthList = useMemo(() => (Array.isArray(rawStationHealthList) ? rawStationHealthList : []), [rawStationHealthList]);
 
   // Create a map of station_id -> health data
   const healthMap = useMemo(() => {
     const map = new Map<string, any>();
     stationHealthList.forEach((sh) => {
-      if (sh.station_id) {
+      if (sh && sh.station_id) {
         map.set(sh.station_id, sh);
       }
     });
@@ -66,7 +69,7 @@ export default function LiveWeather() {
                   : 'bg-[#f6f3f1] text-[#4b5563] hover:bg-[#cfdaf5]/50 border border-[#cecac8]'
               }`}
             >
-              {st.station_id.toUpperCase()} — {st.name.split(' ')[0]}
+              {st.station_id.toUpperCase()} — {(st.name || st.station_id).split(' ')[0]}
             </button>
           ))}
         </div>

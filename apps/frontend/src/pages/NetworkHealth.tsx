@@ -1,109 +1,113 @@
-import { useState, useMemo } from 'react';
-import { useStations, useStationHealth } from '../hooks/useStationHealth';
-import { useAnomalies } from '../hooks/useObservations';
-import { useLiveStore } from '../store/liveStore';
-import StationMap from '../components/map/StationMap';
-import TimeSeriesChart from '../components/charts/TimeSeriesChart';
-import EvidenceBar from '../components/charts/EvidenceBar';
-import HealthGauge from '../components/charts/HealthGauge';
-import HypothesisScore from '../components/charts/HypothesisScore';
-import EnergyChart from '../components/charts/EnergyChart';
-import StatusBadge from '../components/shared/StatusBadge';
-import StationDrawer from '../components/shared/StationDrawer';
-import { StationOut } from '../types/station';
-import { QCEventOut } from '../types/qcEvent';
-import { ArrowUpRight, ShieldCheck, ExternalLink } from 'lucide-react';
-
-// — Dropdown select styled as Monad pill ————
-function MonadSelect({
-  value, onChange, options,
-}: { value: string; onChange: (v: string) => void; options: { value: string; label: string }[] }) {
-  return (
-    <select
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      className="appearance-none bg-[#f6f3f1] border border-[#cecac8] hover:border-[#3b82f6] rounded-full px-3 py-1 text-[11px] font-mono text-[#4b5563] focus:outline-none focus:border-[#3b82f6] transition-colors cursor-pointer"
-    >
-      {options.map((o) => (
-        <option key={o.value} value={o.value}>{o.label}</option>
-      ))}
-    </select>
-  );
-}
-
-// — Clickable stat tile ————
-function StatTile({
-  label, value, sub, subColor = '#3b82f6', onClick, active = false,
-}: { label: string; value: string; sub: string; subColor?: string; onClick?: () => void; active?: boolean }) {
-  return (
-    <button
-      onClick={onClick}
-      className={`p-3 monad-card-parchment text-left w-full shadow-sm transition-all hover:shadow-md hover:-translate-y-0.5 ${
-        active ? 'border-[#3b82f6] ring-1 ring-[#3b82f6]/30' : 'hover:border-[#3b82f6]'
-      }`}
-    >
-      <div className="text-[10px] text-[#797776] uppercase tracking-wider font-semibold">{label}</div>
-      <div className="text-xl font-bold text-[#4b5563] mt-0.5">{value}</div>
-      <div className="text-[10px] font-semibold mt-0.5" style={{ color: subColor }}>{sub}</div>
-    </button>
-  );
-}
-
-export default function NetworkHealth() {
-  const { data: stations = [] } = useStations();
-  const { data: anomalies = [] } = useAnomalies();
-  const { data: stationHealthList = [] } = useStationHealth();
-
-  const searchQuery = useLiveStore((state) => state.searchQuery);
-  const selectedStationId = useLiveStore((state) => state.selectedStationId);
-  const setSelectedStationId = useLiveStore((state) => state.setSelectedStationId);
-
-  const [mapLayer, setMapLayer] = useState('all');
-  const [statusFilter, setStatusFilter] = useState('all');
-  const [severityFilter, setSeverityFilter] = useState('all');
-  const [drawerStation, setDrawerStation] = useState<StationOut | null>(null);
-  const [telemetryChannel, setTelemetryChannel] = useState<'temperature_c' | 'pressure_hpa' | 'humidity_rh'>('temperature_c');
-
-  // Compute network stats from real API data
-  const networkStats = useMemo(() => {
-    const total = stations.length;
-    let healthy = 0;
-    let warning = 0;
-    let faulty = 0;
-    let unresolved = 0;
-    let maintenanceRequired = 0;
-
-    stations.forEach((s) => {
-      const status = (s.status || '').toUpperCase();
-      if (status === 'HEALTHY' || status === 'ACTIVE') {
-        healthy++;
-      } else if (status === 'WARNING') {
-        warning++;
-      } else if (status === 'FAULTY' || status === 'FAULT') {
-        faulty++;
-      } else if (status === 'UNRESOLVED') {
-        unresolved++;
-      } else if (status === 'MAINTENANCE_REQUIRED') {
-        maintenanceRequired++;
-      } else {
-        healthy++; // default to healthy
-      }
-    });
-
-    // Count stations with recent SUSPECT/FAULT anomalies as warning/faulty
-    anomalies.forEach((anomaly) => {
-      const state = (anomaly.observation_state || '').toUpperCase();
-      const stationId = anomaly.station_id;
-      // Don't double-count if already classified
-      if (stations.find(s => s.station_id === stationId)) return;
-      if (state === 'SUSPECT') warning++;
-      else if (state === 'FAULT') faulty++;
-      else if (state === 'UNRESOLVED') unresolved++;
-    });
-
-    return { total, healthy, warning, faulty, unresolved, maintenanceRequired };
-  }, [stations, anomalies]);
-
+import { useState, useMemo } from 'react';
+import { useStations, useStationHealth } from '../hooks/useStationHealth';
+import { useAnomalies } from '../hooks/useObservations';
+import { useLiveStore } from '../store/liveStore';
+import StationMap from '../components/map/StationMap';
+import TimeSeriesChart from '../components/charts/TimeSeriesChart';
+import EvidenceBar from '../components/charts/EvidenceBar';
+import HealthGauge from '../components/charts/HealthGauge';
+import HypothesisScore from '../components/charts/HypothesisScore';
+import EnergyChart from '../components/charts/EnergyChart';
+import StatusBadge from '../components/shared/StatusBadge';
+import StationDrawer from '../components/shared/StationDrawer';
+import { StationOut } from '../types/station';
+import { QCEventOut } from '../types/qcEvent';
+import { ArrowUpRight, ShieldCheck, ExternalLink } from 'lucide-react';
+
+// — Dropdown select styled as Monad pill ————
+function MonadSelect({
+  value, onChange, options,
+}: { value: string; onChange: (v: string) => void; options: { value: string; label: string }[] }) {
+  return (
+    <select
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      className="appearance-none bg-[#f6f3f1] border border-[#cecac8] hover:border-[#3b82f6] rounded-full px-3 py-1 text-[11px] font-mono text-[#4b5563] focus:outline-none focus:border-[#3b82f6] transition-colors cursor-pointer"
+    >
+      {options.map((o) => (
+        <option key={o.value} value={o.value}>{o.label}</option>
+      ))}
+    </select>
+  );
+}
+
+// — Clickable stat tile ————
+function StatTile({
+  label, value, sub, subColor = '#3b82f6', onClick, active = false,
+}: { label: string; value: string; sub: string; subColor?: string; onClick?: () => void; active?: boolean }) {
+  return (
+    <button
+      onClick={onClick}
+      className={`p-3 monad-card-parchment text-left w-full shadow-sm transition-all hover:shadow-md hover:-translate-y-0.5 ${
+        active ? 'border-[#3b82f6] ring-1 ring-[#3b82f6]/30' : 'hover:border-[#3b82f6]'
+      }`}
+    >
+      <div className="text-[10px] text-[#797776] uppercase tracking-wider font-semibold">{label}</div>
+      <div className="text-xl font-bold text-[#4b5563] mt-0.5">{value}</div>
+      <div className="text-[10px] font-semibold mt-0.5" style={{ color: subColor }}>{sub}</div>
+    </button>
+  );
+}
+
+export default function NetworkHealth() {
+  const { data: rawStations } = useStations();
+  const { data: rawAnomalies } = useAnomalies();
+  const { data: rawStationHealthList } = useStationHealth();
+
+  const stations = useMemo(() => (Array.isArray(rawStations) ? rawStations : []), [rawStations]);
+  const anomalies = useMemo(() => (Array.isArray(rawAnomalies) ? rawAnomalies : []), [rawAnomalies]);
+  const stationHealthList = useMemo(() => (Array.isArray(rawStationHealthList) ? rawStationHealthList : []), [rawStationHealthList]);
+
+  const searchQuery = useLiveStore((state) => state.searchQuery);
+  const selectedStationId = useLiveStore((state) => state.selectedStationId);
+  const setSelectedStationId = useLiveStore((state) => state.setSelectedStationId);
+
+  const [mapLayer, setMapLayer] = useState('all');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [severityFilter, setSeverityFilter] = useState('all');
+  const [drawerStation, setDrawerStation] = useState<StationOut | null>(null);
+  const [telemetryChannel, setTelemetryChannel] = useState<'temperature_c' | 'pressure_hpa' | 'humidity_rh'>('temperature_c');
+
+  // Compute network stats from real API data
+  const networkStats = useMemo(() => {
+    const total = stations.length;
+    let healthy = 0;
+    let warning = 0;
+    let faulty = 0;
+    let unresolved = 0;
+    let maintenanceRequired = 0;
+
+    stations.forEach((s) => {
+      const status = (s.status || '').toUpperCase();
+      if (status === 'HEALTHY' || status === 'ACTIVE') {
+        healthy++;
+      } else if (status === 'WARNING') {
+        warning++;
+      } else if (status === 'FAULTY' || status === 'FAULT') {
+        faulty++;
+      } else if (status === 'UNRESOLVED') {
+        unresolved++;
+      } else if (status === 'MAINTENANCE_REQUIRED') {
+        maintenanceRequired++;
+      } else {
+        healthy++; // default to healthy
+      }
+    });
+
+    // Count stations with recent SUSPECT/FAULT anomalies as warning/faulty
+    anomalies.forEach((anomaly) => {
+      const state = (anomaly.observation_state || '').toUpperCase();
+      const stationId = anomaly.station_id;
+      // Don't double-count if already classified
+      if (stations.find(s => s.station_id === stationId)) return;
+      if (state === 'SUSPECT') warning++;
+      else if (state === 'FAULT') faulty++;
+      else if (state === 'UNRESOLVED') unresolved++;
+    });
+
+    return { total, healthy, warning, faulty, unresolved, maintenanceRequired };
+  }, [stations, anomalies]);
+
   // Compute station health metrics from station health list
   const stationHealthMap = useMemo(() => {
     const map: Record<string, { healthScore: number; cusumSp: number; maintenanceStatus: string }> = {};
