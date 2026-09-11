@@ -70,7 +70,7 @@ async def process_observation(obs: Dict[str, Any], db: AsyncSession, save_to_db:
     if raw_obs_id:
         history_query = history_query.where(RawObservation.id != raw_obs_id)
 
-    history_query = history_query.order_by(RawObservation.timestamp.desc()).limit(20)
+    history_query = history_query.order_by(RawObservation.timestamp.desc()).limit(50)
     hist_res = await db.execute(history_query)
     past_rows = list(hist_res.scalars().all())
     past_rows.reverse()  # Oldest to newest

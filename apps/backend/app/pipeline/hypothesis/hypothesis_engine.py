@@ -76,6 +76,7 @@ def evaluate_hypothesis(
         "cusum_sm": temporal.cusum_sm,
         "z_score": temporal.z_score,
         "noise_score": behaviour.noise_score,
+        "change_point_detected": getattr(temporal, "change_point_detected", False),
     }
     fingerprint = match_fingerprint(evidence_dict)
 
@@ -96,8 +97,14 @@ def evaluate_hypothesis(
     fault_labels = {"FREEZE", "DRIFT", "SPIKE", "NOISE", "STEP_SHIFT"}
     ml_upper = ml_label.upper()
 
-    # Guard against invalid ML freeze predictions when persistence is 0
+    # Physical consistency guards for ML predictions
     if ml_upper == "FREEZE" and temporal.persistence_score < 0.6:
+        ml_upper = "UNKNOWN"
+    if ml_upper == "DRIFT" and temporal.cusum_sp < 2.0 and temporal.cusum_sm < 2.0:
+        ml_upper = "UNKNOWN"
+    if ml_upper == "SPIKE" and abs(temporal.z_score) < 2.0:
+        ml_upper = "UNKNOWN"
+    if ml_upper == "NOISE" and behaviour.noise_score < 0.5:
         ml_upper = "UNKNOWN"
 
     if not physics.is_valid:
@@ -140,13 +147,17 @@ def evaluate_hypothesis(
         ):
             corroboration_ambiguous = True
             confidence = min(confidence, 0.60)
+    elif spatial.neighbour_count == 0:
+        # Isolated station without spatial neighbours -> preserve if physics and temporal look healthy
+        state = "VALID" if (physics.is_valid and temporal.temporal_score >= 0.5) else "SUSPECT"
+        decision = "PRESERVE" if state == "VALID" else "UNRESOLVED"
     elif F > W and confidence >= 0.5:
         state = "FAULT" if F > 0.7 else "SUSPECT"
         decision = "DIAGNOSE"
-    elif spatial.neighbour_count == 0:
-        # Isolated station without spatial neighbours -> preserve if physics/temporal look healthy
-        state = "VALID" if physics.is_valid else "SUSPECT"
-        decision = "PRESERVE" if state == "VALID" else "UNRESOLVED"
+    elif ml_upper in fault_labels and ml_upper != "UNKNOWN" and spatial.spatial_score < 0.7:
+        # ML resolves ambiguous edge cases where spatial corroboration is absent
+        state = "FAULT"
+        decision = "DIAGNOSE"
     else:
         state = "SUSPECT"
         decision = "UNRESOLVED"

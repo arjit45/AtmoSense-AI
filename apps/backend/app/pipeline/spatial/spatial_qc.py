@@ -26,6 +26,18 @@ from app.pipeline.spatial.variogram_cache import variogram_cache
 logger = logging.getLogger(__name__)
 
 _STATION_LOC_CACHE: Dict[str, Dict[str, Any]] = {}
+_STATION_LOC_CACHE_TIME: Dict[str, float] = {}
+_CACHE_TTL_S: float = 300.0
+
+
+def invalidate_station_loc_cache(station_id: str | None = None) -> None:
+    """Invalidate memory cache for a specific station or all stations."""
+    if station_id:
+        _STATION_LOC_CACHE.pop(station_id, None)
+        _STATION_LOC_CACHE_TIME.pop(station_id, None)
+    else:
+        _STATION_LOC_CACHE.clear()
+        _STATION_LOC_CACHE_TIME.clear()
 
 
 async def spatial_qc(obs: Dict[str, Any], db: AsyncSession) -> SpatialEvidence:
@@ -36,8 +48,9 @@ async def spatial_qc(obs: Dict[str, Any], db: AsyncSession) -> SpatialEvidence:
     temp_c = obs.get("temperature_c")
     io_time_s = 0.0
 
-    # Fetch station location & elevation metadata (cached in memory)
-    if station_id in _STATION_LOC_CACHE:
+    now_t = time.time()
+    # Fetch station location & elevation metadata (cached in memory with TTL)
+    if station_id in _STATION_LOC_CACHE and (now_t - _STATION_LOC_CACHE_TIME.get(station_id, 0.0) < _CACHE_TTL_S):
         st_data = _STATION_LOC_CACHE[station_id]
         target_lat = st_data["latitude"]
         target_lon = st_data["longitude"]
@@ -59,14 +72,15 @@ async def spatial_qc(obs: Dict[str, Any], db: AsyncSession) -> SpatialEvidence:
                 kriging_variance=1.0,
                 io_time_s=io_time_s,
             )
-        target_lat = st.latitude
-        target_lon = st.longitude
-        target_elev = st.elevation_m or 0.0
+        target_lat = float(st.latitude)
+        target_lon = float(st.longitude)
+        target_elev = float(st.elevation_m if st.elevation_m is not None else 0.0)
         _STATION_LOC_CACHE[station_id] = {
             "latitude": target_lat,
             "longitude": target_lon,
             "elevation_m": target_elev,
         }
+        _STATION_LOC_CACHE_TIME[station_id] = now_t
 
     raw_ts = obs.get("timestamp")
     if isinstance(raw_ts, str):
@@ -101,18 +115,21 @@ async def spatial_qc(obs: Dict[str, Any], db: AsyncSession) -> SpatialEvidence:
     # 2. Elevation correction & data prep for Temperature Kriging
     neighbour_coords = []
     neighbour_values = []
+    neighbour_elevations = []
 
     for n in neighbours:
         n_temp = n.get("temperature_c")
         if n_temp is not None and n_temp != 0.0:
             # Correct neighbour temperature to candidate station elevation
+            n_elev = n.get("elevation_m", 0.0)
             n_temp_corr = correct_temperature_for_elevation(
                 temp_c=n_temp,
-                station_elevation_m=n.get("elevation_m", 0.0),
+                station_elevation_m=n_elev,
                 reference_elevation_m=target_elev,
             )
             neighbour_coords.append((n["latitude"], n["longitude"]))
             neighbour_values.append(n_temp_corr)
+            neighbour_elevations.append(n_elev)
 
     if not neighbour_coords or temp_c is None:
         return SpatialEvidence(
@@ -123,13 +140,15 @@ async def spatial_qc(obs: Dict[str, Any], db: AsyncSession) -> SpatialEvidence:
             kriging_variance=1.0,
         )
 
-    # 3. Perform Kriging interpolation
+    # 3. Perform 3D Kriging interpolation
     v_params = variogram_cache.get_params("temperature_c")
     try:
         estimate, variance = ordinary_kriging_estimate(
             target_coords=(target_lat, target_lon),
             neighbour_coords=neighbour_coords,
             neighbour_values=neighbour_values,
+            neighbour_elevations_m=neighbour_elevations,
+            target_elevation_m=target_elev,
             nugget=v_params["nugget"],
             sill=v_params["sill"],
             range_km=v_params["range_km"],

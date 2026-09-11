@@ -168,7 +168,11 @@ async def upsert_sensor_health(
 
     if existing:
         existing.timestamp = timestamp
-        existing.health_score = float(health_score)
+        # Step 6.3: EWMA smoothing (alpha = 0.20) avoids volatile jumps
+        if existing.health_score is not None:
+            existing.health_score = round(float(0.80 * existing.health_score + 0.20 * health_score), 2)
+        else:
+            existing.health_score = float(health_score)
         existing.cusum_sp = float(cusum_sp)
         existing.cusum_sm = float(cusum_sm)
         existing.maintenance_status = maintenance_status

@@ -93,9 +93,9 @@ export default function App() {
                       <Routes>
                         <Route path="/" element={<Navigate to="/network" replace />} />
                         <Route path="/network" element={<NetworkHealth />} />
-                        <Route path="/weather" element={<LiveWeather />} />
+                        <Route path="/weather" element={<Navigate to="/network" replace />} />
                         <Route path="/anomalies" element={<AnomalyFeed />} />
-                        <Route path="/evidence" element={<EvidenceDetail />} />
+                        <Route path="/evidence" element={<Navigate to="/anomalies" replace />} />
                         <Route path="/healing" element={<HealingAudit />} />
                         <Route path="/health" element={<SensorHealth />} />
                         <Route path="/energy" element={<EnergyDashboard />} />

@@ -9,7 +9,7 @@ export default function AnomalyFeed() {
   const [stateFilter, setStateFilter] = useState<string>('all');
   const [severityFilter, setSeverityFilter] = useState<string>('all');
   const { data: rawAnomalies, isLoading } = useAnomalies(undefined, stateFilter === 'all' ? undefined : stateFilter);
-  const setSelectedEvent = useLiveStore((state) => state.setSelectedEvent);
+  const openEvidenceDrawer = useLiveStore((state) => state.openEvidenceDrawer);
 
   const anomalies = useMemo(() => (Array.isArray(rawAnomalies) ? rawAnomalies : []), [rawAnomalies]);
 
@@ -127,8 +127,8 @@ export default function AnomalyFeed() {
                       <td className="py-3.5 px-4 w-40"><ConfidenceBar value={ev.confidence || 0.90} /></td>
                       <td className="py-3.5 px-4 text-right">
                         <button
-                          onClick={() => setSelectedEvent(ev)}
-                          className="px-3 py-1 bg-[#3b82f6] text-white rounded-full text-[10px] uppercase font-mono tracking-wider hover:bg-[#2563eb]"
+                          onClick={() => openEvidenceDrawer(ev)}
+                          className="px-3 py-1 bg-[#3b82f6] text-white rounded-full text-[10px] uppercase font-mono tracking-wider hover:bg-[#2563eb] cursor-pointer"
                         >
                           Evidence →
                         </button>

@@ -26,6 +26,7 @@ from app.api.v1 import (
     energy,
     healing,
     ingest,
+    metrics,
     observations,
     stations,
     system,
@@ -44,5 +45,6 @@ api_router.include_router(healing.router, prefix="/healing", tags=["Healing Audi
 api_router.include_router(energy.router, prefix="/energy", tags=["Energy Metrics"])
 api_router.include_router(benchmarks.router, prefix="/benchmarks", tags=["Benchmarks"])
 api_router.include_router(system.router, tags=["System"])
+api_router.include_router(metrics.router, tags=["Monitoring"])
 api_router.include_router(ws.router, prefix="/ws", tags=["WebSocket"])
 api_router.include_router(auth.router, prefix="/auth", tags=["Authentication"])

@@ -14,22 +14,42 @@ def compute_health_score(
     anomaly_burden: float = 0.0,
     reconstruction_freq: float = 0.0,
     spatial_residual: float = 0.0,
+    is_stuck_zero_variance: bool = False,
+    is_range_violated: bool = False,
+    cross_channel_incoherence: float = 0.0,
+    noise_score: float = 0.0,
 ) -> float:
-    """Calculates composite Sensor Health Score in range [0.0, 100.0]."""
-    # 1. CUSUM penalty: max CUSUM accumulator
+    """Calculates multi-metric composite Sensor Health Score in range [0.0, 100.0]."""
+    # 1. Critical hardware failure penalties
+    stuck_penalty = 50.0 if is_stuck_zero_variance else 0.0
+    range_penalty = 40.0 if is_range_violated else 0.0
+
+    # 2. CUSUM drift penalty (max CUSUM accumulator: up to 40.0 pts)
     max_cusum = max(abs(cusum_sp), abs(cusum_sm))
     cusum_penalty = min(40.0, max_cusum * 5.0)
 
-    # 2. Anomaly burden penalty (0.0 to 1.0 fraction)
+    # 3. Anomaly burden & reconstruction penalties (0.0 to 1.0 fraction)
     anomaly_penalty = min(30.0, anomaly_burden * 30.0)
-
-    # 3. Reconstruction frequency penalty (0.0 to 1.0 fraction)
     reconstruction_penalty = min(20.0, reconstruction_freq * 20.0)
 
-    # 4. Spatial residual penalty
+    # 4. Cross-channel incoherence & noise penalties
+    incoherence_penalty = min(20.0, cross_channel_incoherence * 20.0)
+    noise_penalty = min(15.0, noise_score * 15.0)
+
+    # 5. Spatial residual penalty
     spatial_penalty = min(10.0, spatial_residual * 2.0)
 
-    total_deduction = cusum_penalty + anomaly_penalty + reconstruction_penalty + spatial_penalty
+    total_deduction = (
+        stuck_penalty
+        + range_penalty
+        + cusum_penalty
+        + anomaly_penalty
+        + reconstruction_penalty
+        + incoherence_penalty
+        + noise_penalty
+        + spatial_penalty
+    )
     health_score = max(0.0, min(100.0, 100.0 - total_deduction))
 
     return float(health_score)
+

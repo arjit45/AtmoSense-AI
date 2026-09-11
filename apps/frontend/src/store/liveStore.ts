@@ -5,11 +5,14 @@ interface LiveState {
   events: QCEventOut[];
   selectedStationId: string | null;
   selectedEvent: QCEventOut | null;
+  isEvidenceDrawerOpen: boolean;
   theme: 'dark' | 'light';
   isWsConnected: boolean;
   addEvent: (event: QCEventOut) => void;
   setSelectedStationId: (id: string | null) => void;
   setSelectedEvent: (event: QCEventOut | null) => void;
+  setIsEvidenceDrawerOpen: (open: boolean) => void;
+  openEvidenceDrawer: (event?: QCEventOut) => void;
   setTheme: (theme: 'dark' | 'light') => void;
   toggleTheme: () => void;
   setWsConnected: (connected: boolean) => void;
@@ -22,6 +25,7 @@ export const useLiveStore = create<LiveState>((set) => ({
   events: [],
   selectedStationId: null,
   selectedEvent: null,
+  isEvidenceDrawerOpen: false,
   theme: (localStorage.getItem('theme') as 'dark' | 'light') || 'light',
   isWsConnected: false,
 
@@ -35,6 +39,12 @@ export const useLiveStore = create<LiveState>((set) => ({
 
   setSelectedStationId: (id) => set({ selectedStationId: id }),
   setSelectedEvent: (event) => set({ selectedEvent: event }),
+  setIsEvidenceDrawerOpen: (open) => set({ isEvidenceDrawerOpen: open }),
+  openEvidenceDrawer: (event) =>
+    set((state) => ({
+      selectedEvent: event !== undefined ? event : state.selectedEvent,
+      isEvidenceDrawerOpen: true,
+    })),
 
   setTheme: (theme) => {
     localStorage.setItem('theme', theme);

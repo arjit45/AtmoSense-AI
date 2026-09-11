@@ -14,6 +14,7 @@ from app.db.engine import AsyncSessionLocal
 from app.models.sensor_health import SensorHealth
 from app.models.station import Station
 from app.pipeline.prognostics.health_score import compute_health_score
+from app.pipeline.prognostics.rul_estimator import estimate_remaining_useful_life
 
 logger = logging.getLogger(__name__)
 
@@ -29,7 +30,7 @@ async def update_all_sensor_prognostics(db: AsyncSession) -> None:
             select(SensorHealth)
             .where(SensorHealth.station_id == st.station_id)
             .order_by(SensorHealth.timestamp.desc())
-            .limit(20)
+            .limit(50)
         )
         health_res = await db.execute(health_stmt)
         past_health = health_res.scalars().all()
@@ -47,12 +48,20 @@ async def update_all_sensor_prognostics(db: AsyncSession) -> None:
         )
 
         latest.health_score = h_score
-        if h_score < 30.0:
-            latest.maintenance_status = "MAINTENANCE_REQUIRED"
-        elif h_score < 60.0:
-            latest.maintenance_status = "WARNING"
-        else:
-            latest.maintenance_status = "HEALTHY"
+
+        # Chronological order for RUL degradation trajectory fitting (oldest -> newest)
+        chronological = list(reversed(past_health))
+        health_history = [float(r.health_score) for r in chronological]
+        ts_list = [r.timestamp for r in chronological]
+        t0 = ts_list[0]
+        timestamps_days = [(ts - t0).total_seconds() / 86400.0 for ts in ts_list]
+
+        rul_res = estimate_remaining_useful_life(health_history, timestamps_days)
+        rul_days = rul_res.get("rul_days", 365.0)
+        status = rul_res.get("status", "HEALTHY")
+
+        latest.maintenance_status = status
+        latest.maintenance_reason = f"RUL: {rul_days:.1f}d | Deg: {rul_res.get('degradation_rate_per_day', 0.0):.3f}/d ({rul_res.get('model_type', 'DEFAULT')})"
 
     await db.commit()
 

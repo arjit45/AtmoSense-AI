@@ -54,15 +54,7 @@ const navItems = [
 
 
 
-  { path: '/weather', label: 'Live Weather Map', icon: MapPin },
-
-
-
   { path: '/anomalies', label: 'Anomaly Stream', icon: AlertTriangle },
-
-
-
-  { path: '/evidence', label: 'Evidence (XAI)', icon: FileText },
 
 
 

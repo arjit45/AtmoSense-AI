@@ -73,17 +73,22 @@ export function TopBar() {
         </div>
       </div>
 
+      {/* Accessibility ARIA Live Notification Region for Screen Readers */}
+      <div className="sr-only" aria-live="polite" aria-atomic="true">
+        {isWsConnected ? 'System is online receiving live telemetry.' : 'Connecting to live telemetry stream.'}
+      </div>
+
       <div className="flex items-center gap-4">
         <div className="text-[#4e4d4d] text-right">
           <div className="font-medium text-[#4b5563]">{timeStr || 'Mon, 7 Sep 2026 IST'}</div>
         </div>
 
-        <button title="Alert Notifications" className="p-2 rounded-full border border-[#cecac8] hover:bg-[#cfdaf5]/50 text-[#4b5563] transition-colors relative">
+        <button title="Alert Notifications" aria-label="Alert Notifications" className="p-2 rounded-full border border-[#cecac8] hover:bg-[#cfdaf5]/50 text-[#4b5563] transition-colors relative">
           <Bell className="w-4 h-4" />
           <span className="absolute top-0 right-0 w-2.5 h-2.5 rounded-full bg-[#f37a0a] border-2 border-[#f6f3f1]" />
         </button>
 
-        <button onClick={toggleTheme} title={`Switch to ${theme === 'dark' ? 'Light' : 'Dark'} Mode`} className="p-2 rounded-full border border-[#cecac8] hover:bg-[#cfdaf5]/50 text-[#4b5563] transition-colors">
+        <button onClick={toggleTheme} aria-label={`Switch to ${theme === 'dark' ? 'Light' : 'Dark'} Mode`} title={`Switch to ${theme === 'dark' ? 'Light' : 'Dark'} Mode`} className="p-2 rounded-full border border-[#cecac8] hover:bg-[#cfdaf5]/50 text-[#4b5563] transition-colors">
           {theme === 'dark' ? <Sun className="w-4 h-4 text-[#f59e0b]" /> : <Moon className="w-4 h-4 text-[#3b82f6]" />}
         </button>
 

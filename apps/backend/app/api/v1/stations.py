@@ -48,6 +48,17 @@ async def list_stations(
     ]
 
 
+from app.pipeline.spatial.spatial_qc import invalidate_station_loc_cache
+
+
+class StationUpdateRequest(BaseModel):
+    name: str | None = None
+    latitude: float | None = None
+    longitude: float | None = None
+    elevation_m: float | None = None
+    status: str | None = None
+
+
 @router.post("", response_model=Dict[str, Any], status_code=status.HTTP_201_CREATED)
 async def register_station(
     req: StationCreateRequest,
@@ -71,7 +82,39 @@ async def register_station(
     db.add(st)
     await db.commit()
     await db.refresh(st)
+    invalidate_station_loc_cache(st.station_id)
     return {"message": "Station registered successfully", "station_id": st.station_id}
+
+
+@router.patch("/{station_id}", response_model=Dict[str, Any])
+async def update_station(
+    station_id: str,
+    req: StationUpdateRequest,
+    db: AsyncSession = Depends(get_db_session),
+    admin_user: Dict[str, Any] = Depends(require_role("admin")),
+) -> Dict[str, Any]:
+    """Updates station metadata and invalidates spatial location cache."""
+    stmt = select(Station).where(Station.station_id == station_id)
+    res = await db.execute(stmt)
+    st = res.scalars().first()
+    if not st:
+        raise HTTPException(status_code=404, detail="Station not found")
+
+    if req.name is not None:
+        st.name = req.name
+    if req.latitude is not None:
+        st.latitude = req.latitude
+    if req.longitude is not None:
+        st.longitude = req.longitude
+    if req.elevation_m is not None:
+        st.elevation_m = req.elevation_m
+    if req.status is not None:
+        st.status = req.status
+
+    await db.commit()
+    await db.refresh(st)
+    invalidate_station_loc_cache(station_id)
+    return {"message": "Station updated successfully", "station_id": st.station_id}
 
 
 @router.get("/{station_id}/health", response_model=Dict[str, Any])

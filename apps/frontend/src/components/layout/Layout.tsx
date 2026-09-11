@@ -1,6 +1,7 @@
-﻿import React, { useEffect } from 'react';
+import React, { useEffect } from 'react';
 import Sidebar from './Sidebar';
 import TopBar from './TopBar';
+import EvidenceDrawer from '../evidence/EvidenceDrawer';
 import { useLiveStore } from '../../store/liveStore';
 
 export default function Layout({ children }: { children: React.ReactNode }) {
@@ -23,6 +24,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
           {children}
         </main>
       </div>
+      <EvidenceDrawer />
     </div>
   );
 }

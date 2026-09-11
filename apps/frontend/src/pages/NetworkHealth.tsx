@@ -59,6 +59,9 @@ export default function NetworkHealth() {
   const stationHealthList = useMemo(() => (Array.isArray(rawStationHealthList) ? rawStationHealthList : []), [rawStationHealthList]);
 
   const searchQuery = useLiveStore((state) => state.searchQuery);
+  const openEvidenceDrawer = useLiveStore((state) => state.openEvidenceDrawer);
+  const selectedEvent = useLiveStore((state) => state.selectedEvent);
+
   const selectedStationId = useLiveStore((state) => state.selectedStationId);
   const setSelectedStationId = useLiveStore((state) => state.setSelectedStationId);
 
@@ -358,18 +361,17 @@ export default function NetworkHealth() {
               <button
                 key={ev.id}
                 onClick={() => {
-                  const st = stations.find((s) => s.station_id === ev.station_id);
-                  if (st) handleSelectStation(st);
+                  openEvidenceDrawer(ev);
                 }}
-                className="w-full p-3 rounded-2xl bg-[#f6f3f1] border border-[#cecac8] hover:border-[#3b82f6] hover:shadow-sm cursor-pointer transition-all space-y-1.5 text-left"
+                className="w-full p-3 rounded-2xl bg-[#f6f3f1] border border-[#cecac8] hover:border-[#3b82f6] hover:shadow-sm cursor-pointer transition-all space-y-1.5 text-left group"
               >
                 <div className="flex items-center justify-between">
-                  <span className="font-bold text-[#4b5563] text-[12px]">{ev.station_id}</span>
+                  <span className="font-bold text-[#4b5563] text-[12px] group-hover:text-[#3b82f6] transition-colors">{ev.station_id}</span>
                   <StatusBadge state={ev.observation_state} />
                 </div>
                 <div className="flex items-center justify-between text-[10px] text-[#797776]">
                   <span>Cause: <strong className="text-[#4b5563]">{ev.root_cause || 'UNSPECIFIED'}</strong></span>
-                  <span>{new Date(ev.timestamp).toLocaleTimeString()}</span>
+                  <span className="text-[#3b82f6] font-bold group-hover:underline">Inspect Evidence →</span>
                 </div>
               </button>
             ))}
@@ -381,7 +383,15 @@ export default function NetworkHealth() {
 
         {/* PANEL 5: LOO XAI + Hypothesis stacked */}
         <div className="lg:col-span-3 space-y-3">
-          <h3 className="font-serif text-lg font-normal text-[#4b5563]">XAI Evidence</h3>
+          <div className="flex items-center justify-between">
+            <h3 className="font-serif text-lg font-normal text-[#4b5563]">XAI Evidence</h3>
+            <button
+              onClick={() => openEvidenceDrawer()}
+              className="text-[11px] font-semibold text-[#3b82f6] hover:underline uppercase flex items-center gap-1 cursor-pointer"
+            >
+              Full Drawer →
+            </button>
+          </div>
           <EvidenceBar />
           <HypothesisScore />
         </div>
